@@ -1,0 +1,2132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="theme-color" content="#0a0a0c" />
+<title>FocusOS · iPhone</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Fraunces:opsz,wght@9..144,300;9..144,400;9..144,500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    /* FocusOS palette — preserved from /app/index.html */
+    --bg-base:        #0a0a0c;
+    --bg-surface:     #111114;
+    --bg-elev:        #16161a;
+    --bg-border:      #22222a;
+    --bg-border-soft: #1a1a22;
+    --text-primary:   #f0f0f2;
+    --text-secondary: #a8a8b0;
+    --text-muted:     #6a6a72;
+    --text-faint:     #3e3e46;
+
+    --amber-bright:   #f5b352;
+    --amber-glow:     #ffc878;
+    --amber-mid:      #c08a3e;
+    --amber-veil:     rgba(245,179,82,0.06);
+
+    --red:            #f87171;
+    --red-veil:       rgba(248,113,113,0.08);
+    --emerald:        #34d399;
+    --emerald-veil:   rgba(52,211,153,0.08);
+    --indigo:         #818cf8;
+    --indigo-veil:    rgba(129,140,248,0.08);
+
+    --study:          #60a5fa;
+    --study-veil:     rgba(96,165,250,0.08);
+    --work:           #22d3ee;
+    --work-veil:      rgba(34,211,238,0.08);
+    --play:           #c084fc;
+    --play-veil:      rgba(192,132,252,0.08);
+    --distract:       #f87171;
+    --distract-veil:  rgba(248,113,113,0.08);
+    --neutral:        #94a3b8;
+    --neutral-veil:   rgba(148,163,184,0.08);
+
+    /* iOS rhythm */
+    --tabbar-h: 83px;
+    --statusbar-h: 47px;
+    --nav-h: 44px;
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; height: 100%; }
+
+  /* Desktop preview frame — centers a phone-sized canvas */
+  body {
+    background:
+      radial-gradient(ellipse 600px 400px at 50% -100px, rgba(245,179,82,0.04), transparent 70%),
+      #060608;
+    color: var(--text-primary);
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+    font-size: 14px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    padding: 24px;
+    overflow: hidden;
+  }
+
+  /* Phone shell — desktop bezel + drop shadow; transparent on real iPhone */
+  .phone {
+    position: relative;
+    width: 390px;
+    height: 844px;
+    background: var(--bg-base);
+    border-radius: 52px;
+    overflow: hidden;
+    box-shadow:
+      0 0 0 11px #1a1a1f,
+      0 0 0 12px #2a2a30,
+      0 30px 80px -20px rgba(0,0,0,0.8),
+      0 0 60px -10px rgba(245,179,82,0.04);
+  }
+  /* Notch / Dynamic Island */
+  .phone::before {
+    content: '';
+    position: absolute;
+    top: 11px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 120px;
+    height: 34px;
+    background: #000;
+    border-radius: 22px;
+    z-index: 1000;
+  }
+
+  /* On actual iPhone — full bleed, no bezel */
+  @media (max-width: 430px) and (display-mode: standalone),
+         (max-width: 430px) and (orientation: portrait) {
+    body { padding: 0; background: var(--bg-base); }
+    .phone {
+      width: 100vw;
+      height: 100vh;
+      height: 100dvh;
+      border-radius: 0;
+      box-shadow: none;
+    }
+    .phone::before { display: none; }
+  }
+
+  /* Status bar — time / signal / battery */
+  .statusbar {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: var(--statusbar-h);
+    padding: 18px 32px 0 32px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    z-index: 100;
+    pointer-events: none;
+    font-family: -apple-system, 'Inter', system-ui, sans-serif;
+  }
+  .statusbar .time {
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--text-primary);
+    letter-spacing: -0.01em;
+  }
+  .statusbar .indicators {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-primary);
+  }
+  .statusbar .indicators svg { display: block; }
+
+  /* Sticky nav — collapses on scroll */
+  .navbar {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    padding: 56px 20px 8px 20px;
+    background: rgba(10,10,12,0.72);
+    backdrop-filter: blur(24px) saturate(180%);
+    -webkit-backdrop-filter: blur(24px) saturate(180%);
+    border-bottom: 0.5px solid transparent;
+    transition: border-color 0.2s, padding 0.2s;
+  }
+  .navbar.compact {
+    border-bottom-color: var(--bg-border-soft);
+    padding-top: 50px;
+    padding-bottom: 12px;
+  }
+  .navbar .nav-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    height: 32px;
+  }
+  .navbar .nav-title-compact {
+    font-family: 'Fraunces', serif;
+    font-size: 17px;
+    font-weight: 500;
+    color: var(--text-primary);
+    opacity: 0;
+    transition: opacity 0.2s;
+    letter-spacing: -0.01em;
+  }
+  .navbar.compact .nav-title-compact { opacity: 1; }
+
+  .navbar .live-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    padding: 4px 9px 4px 9px;
+    border-radius: 999px;
+    color: var(--work);
+    background: var(--work-veil);
+    border: 1px solid rgba(34,211,238,0.22);
+    letter-spacing: 0.02em;
+  }
+  .navbar .live-pill .dot {
+    width: 5px; height: 5px;
+    border-radius: 50%;
+    background: var(--work);
+    box-shadow: 0 0 0 3px rgba(34,211,238,0.18);
+    animation: pulse 1.6s ease-in-out infinite;
+  }
+  .navbar .gear-btn {
+    width: 32px; height: 32px;
+    display: flex; align-items: center; justify-content: center;
+    color: var(--text-muted);
+    background: transparent;
+    border: none;
+    cursor: pointer;
+  }
+
+  /* Large title — collapses. line-height 1.25 + padding-bottom give descenders room
+     so 'g' / 'p' / 'y' aren't clipped by the overflow:hidden needed for collapse anim */
+  .large-title {
+    font-family: 'Fraunces', serif;
+    font-size: 34px;
+    font-weight: 400;
+    letter-spacing: -0.02em;
+    color: var(--text-primary);
+    margin: 18px 0 4px 0;
+    padding-bottom: 4px;
+    line-height: 1.25;
+    transition: opacity 0.2s, max-height 0.25s, margin 0.2s, padding 0.2s;
+    overflow: hidden;
+    max-height: 200px;
+  }
+  .navbar.compact .large-title {
+    padding-bottom: 0;
+  }
+  .large-title .accent { color: var(--amber-glow); }
+  .navbar.compact .large-title {
+    opacity: 0;
+    max-height: 0;
+    margin: 0;
+  }
+  .large-subtitle {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--text-muted);
+    letter-spacing: 0.06em;
+    transition: opacity 0.2s, max-height 0.2s;
+    overflow: hidden;
+  }
+  .navbar.compact .large-subtitle {
+    opacity: 0;
+    max-height: 0;
+  }
+
+  /* Scroll container */
+  .scroll-area {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: var(--tabbar-h);
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+  }
+  .scroll-area::-webkit-scrollbar { width: 0; }
+  .scroll-content {
+    padding: 0 20px;
+    padding-bottom: 40px;
+  }
+
+  /* Page swap */
+  .page { display: none; }
+  .page.active { display: block; animation: fadeIn 0.25s ease both; }
+
+  /* ---- Today page ---- */
+
+  .now-card {
+    margin-top: 16px;
+    background: linear-gradient(180deg, var(--bg-surface), rgba(34,211,238,0.02));
+    border: 1px solid var(--bg-border-soft);
+    border-radius: 18px;
+    padding: 18px;
+  }
+  .now-head {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 16px;
+  }
+  .app-icon {
+    width: 46px; height: 46px;
+    border-radius: 11px;
+    display: flex; align-items: center; justify-content: center;
+    font-family: 'Fraunces', serif;
+    font-size: 20px;
+    color: white;
+    flex-shrink: 0;
+    position: relative;
+  }
+  .app-icon.figma { background: linear-gradient(135deg, #ff7262, #c93b80); }
+  .app-icon.claude { background: linear-gradient(135deg, #d97757, #b85d3f); }
+  .app-icon.notion { background: linear-gradient(135deg, #ffffff, #e8e8e8); color: #000; }
+  .app-icon.coursera { background: linear-gradient(135deg, #2a73cc, #1a5aa6); }
+  .app-icon.twitter { background: linear-gradient(135deg, #1d1d1f, #000); }
+  .app-icon.gmail { background: linear-gradient(135deg, #ea4335, #c5221f); }
+  .app-icon.spotify { background: linear-gradient(135deg, #1db954, #149a40); }
+  .app-icon.vscode { background: linear-gradient(135deg, #0078d4, #005a9e); }
+  .app-icon.youtube { background: linear-gradient(135deg, #ff0000, #cc0000); }
+  .app-icon.kindle { background: linear-gradient(135deg, #ff9900, #e88800); }
+  .app-icon.live::after {
+    content: '';
+    position: absolute;
+    bottom: -2px; right: -2px;
+    width: 12px; height: 12px;
+    border-radius: 50%;
+    background: var(--work);
+    border: 2.5px solid var(--bg-base);
+  }
+  .now-meta { min-width: 0; flex: 1; }
+  .now-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9.5px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--work);
+    margin-bottom: 5px;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .now-label .dot {
+    width: 5px; height: 5px; border-radius: 50%;
+    background: var(--work);
+    box-shadow: 0 0 0 3px rgba(34,211,238,0.18);
+    animation: pulse 1.6s ease-in-out infinite;
+  }
+  .now-title {
+    font-family: 'Fraunces', serif;
+    font-size: 18px;
+    color: var(--text-primary);
+    margin: 0;
+    letter-spacing: -0.01em;
+    line-height: 1.25;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .now-sub {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-top: 4px;
+  }
+  .now-sub .work { color: var(--work); }
+  .now-stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+    padding-top: 14px;
+    border-top: 1px solid var(--bg-border-soft);
+  }
+  .now-stat-label {
+    font-family: 'JetBrains Mono', monospace; font-size: 9.5px;
+    letter-spacing: 0.12em; text-transform: uppercase;
+    color: var(--text-muted);
+    margin-bottom: 4px;
+  }
+  .now-stat-value {
+    font-family: 'Fraunces', serif;
+    font-size: 22px;
+    color: var(--text-primary);
+  }
+  .now-stat-value.focus { color: var(--emerald); }
+  .now-stat-value.distract { color: var(--red); }
+
+  /* KPI strip */
+  .kpi-strip {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 10px;
+    margin-top: 14px;
+  }
+  .kpi {
+    background: var(--bg-surface);
+    border: 1px solid var(--bg-border-soft);
+    border-radius: 14px;
+    padding: 14px 12px;
+  }
+  .kpi-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-bottom: 8px;
+  }
+  .kpi-value {
+    font-family: 'Fraunces', serif;
+    font-size: 22px;
+    color: var(--text-primary);
+    line-height: 1;
+  }
+  .kpi-value .unit { font-size: 11px; color: var(--text-muted); margin-left: 2px; font-family: 'JetBrains Mono', monospace; letter-spacing: 0; }
+  .kpi-value.accent { color: var(--amber-glow); }
+  .kpi-trend {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    color: var(--emerald);
+    margin-top: 6px;
+  }
+
+  /* Donut card (full width below KPIs) */
+  .donut-card {
+    margin-top: 14px;
+    background: var(--bg-surface);
+    border: 1px solid var(--bg-border-soft);
+    border-radius: 14px;
+    padding: 18px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .donut-card svg { flex-shrink: 0; }
+  .donut-side { flex: 1; min-width: 0; }
+  .donut-side .day-summary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0 0 10px 0;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    color: var(--text-muted);
+  }
+  .donut-side .day-summary .seg { display: inline-flex; align-items: center; gap: 4px; }
+  .donut-side .day-summary .seg .num { color: var(--text-secondary); font-weight: 500; }
+  .donut-side .day-summary .dot { width: 6px; height: 6px; border-radius: 50%; }
+  .donut-side .label-mono {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin: 0 0 6px 0;
+  }
+  .cat-strip {
+    display: flex;
+    height: 5px;
+    border-radius: 3px;
+    overflow: hidden;
+    background: var(--bg-border);
+    margin-bottom: 8px;
+  }
+  .cat-seg.cat-study { background: var(--study); }
+  .cat-seg.cat-work { background: var(--work); }
+  .cat-seg.cat-play { background: var(--play); }
+  .cat-mini-legend {
+    display: flex;
+    gap: 10px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    color: var(--text-muted);
+    flex-wrap: wrap;
+  }
+  .cat-mini-legend .item { display: inline-flex; align-items: center; gap: 4px; }
+  .cat-mini-legend .swatch { width: 6px; height: 6px; border-radius: 50%; }
+
+  /* Section header */
+  .section-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin: 28px 0 12px 0;
+  }
+  .section-head h3 {
+    font-family: 'Fraunces', serif;
+    font-size: 20px;
+    font-weight: 400;
+    color: var(--text-primary);
+    margin: 0;
+    letter-spacing: -0.01em;
+  }
+  .section-head .sub {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    color: var(--text-muted);
+    letter-spacing: 0.04em;
+  }
+  .section-head .head-action {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--amber-glow);
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    padding: 0;
+  }
+
+  /* Filter chip row — left edge aligned to page gutter, bleeds right with fade */
+  .chip-row-wrap {
+    position: relative;
+    margin-right: -20px;   /* only bleed RIGHT, keep left aligned to 20px gutter */
+    margin-left: 0;
+  }
+  .chip-row-wrap::after {
+    content: '';
+    position: absolute;
+    top: 0; right: 0; bottom: 0;
+    width: 28px;
+    background: linear-gradient(to left, var(--bg-base), transparent);
+    pointer-events: none;
+  }
+  .chip-row {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 4px 28px 4px 0;   /* no left padding — first chip aligns to vertical frame */
+    -webkit-overflow-scrolling: touch;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+  }
+  .chip-row::-webkit-scrollbar { display: none; }
+  .chip-row > .chip:first-child { margin-left: 0; }
+  .chip {
+    flex-shrink: 0;
+    scroll-snap-align: start;
+    padding: 7px 13px;
+    border-radius: 999px;
+    font-family: 'Inter', sans-serif;
+    font-size: 12px;
+    font-weight: 500;
+    border: 1px solid var(--bg-border);
+    color: var(--text-secondary);
+    background: transparent;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: all 0.15s;
+  }
+  .chip .swatch { width: 6px; height: 6px; border-radius: 50%; }
+  .chip.active {
+    border-color: var(--amber-mid);
+    color: var(--amber-glow);
+    background: var(--amber-veil);
+  }
+  .chip.f-study.active   { color: var(--study);    border-color: var(--study);    background: var(--study-veil); }
+  .chip.f-work.active    { color: var(--work);     border-color: var(--work);     background: var(--work-veil); }
+  .chip.f-play.active    { color: var(--play);     border-color: var(--play);     background: var(--play-veil); }
+  .chip.f-distract.active{ color: var(--distract); border-color: var(--distract); background: var(--distract-veil); }
+  .chip.f-neutral.active { color: var(--neutral);  border-color: var(--neutral);  background: var(--neutral-veil); }
+
+  /* Activity timeline (mobile compact) */
+  .timeline { margin-top: 14px; }
+  .activity-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 12px 0;
+    border-bottom: 0.5px solid var(--bg-border-soft);
+  }
+  .activity-row:last-child { border-bottom: none; }
+  .activity-time {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    color: var(--text-muted);
+    width: 38px;
+    flex-shrink: 0;
+    letter-spacing: 0.02em;
+  }
+  .activity-icon {
+    width: 36px; height: 36px;
+    border-radius: 9px;
+    flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-family: 'Fraunces', serif;
+    font-size: 15px;
+    color: white;
+  }
+  .activity-info { flex: 1; min-width: 0; }
+  .activity-name {
+    font-family: 'Inter', sans-serif;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .activity-detail {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    color: var(--text-muted);
+    margin-top: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .activity-meta {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 3px;
+    flex-shrink: 0;
+  }
+  .activity-tag {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 8.5px;
+    letter-spacing: 0.12em;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-weight: 500;
+  }
+  .activity-tag.cat-study   { color: var(--study);    background: var(--study-veil); }
+  .activity-tag.cat-work    { color: var(--work);     background: var(--work-veil); }
+  .activity-tag.cat-play    { color: var(--play);     background: var(--play-veil); }
+  .activity-tag.cat-distract{ color: var(--distract); background: var(--distract-veil); }
+  .activity-tag.cat-neutral { color: var(--neutral);  background: var(--neutral-veil); }
+  .activity-duration {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--text-secondary);
+  }
+  .activity-row.hidden { display: none; }
+
+  /* Insight cards (mobile) */
+  .insight {
+    margin-top: 14px;
+    background: var(--bg-surface);
+    border: 1px solid var(--bg-border-soft);
+    border-radius: 14px;
+    padding: 16px;
+    position: relative;
+  }
+  .insight.unseen { border-color: rgba(245,179,82,0.18); }
+  .unread-dot {
+    position: absolute;
+    top: 14px; right: 14px;
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--amber-bright);
+    box-shadow: 0 0 0 3px rgba(245,179,82,0.18);
+  }
+  .insight .ic-wrap {
+    width: 28px; height: 28px;
+    border-radius: 8px;
+    background: var(--bg-elev);
+    color: var(--amber-glow);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 14px;
+    margin-bottom: 10px;
+  }
+  .insight.warning .ic-wrap { color: var(--red); background: var(--red-veil); }
+  .insight.milestone .ic-wrap { color: var(--emerald); background: var(--emerald-veil); }
+  .insight.nudge .ic-wrap { color: var(--indigo); background: var(--indigo-veil); }
+  .insight .header {
+    display: flex; align-items: center; gap: 8px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9.5px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-bottom: 8px;
+  }
+  .insight .header .type { color: var(--amber-glow); }
+  .insight.warning .header .type { color: var(--red); }
+  .insight.milestone .header .type { color: var(--emerald); }
+  .insight.nudge .header .type { color: var(--indigo); }
+  .insight .header .when::before { content: '·'; margin-right: 6px; color: var(--text-faint); }
+  .insight .title {
+    font-family: 'Fraunces', serif;
+    font-size: 17px;
+    font-weight: 400;
+    color: var(--text-primary);
+    margin: 0 0 8px 0;
+    letter-spacing: -0.01em;
+    line-height: 1.3;
+  }
+  .insight .body {
+    font-family: 'Inter', sans-serif;
+    font-size: 13px;
+    color: var(--text-secondary);
+    margin: 0 0 12px 0;
+    line-height: 1.5;
+  }
+  .insight .actions {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .action-btn {
+    width: 100%;
+    padding: 11px 14px;
+    border-radius: 10px;
+    font-family: 'Inter', sans-serif;
+    font-size: 13px;
+    font-weight: 500;
+    border: 1px solid var(--bg-border);
+    background: transparent;
+    color: var(--text-secondary);
+    cursor: pointer;
+    text-align: center;
+  }
+  .action-btn.primary {
+    background: var(--amber-bright);
+    color: #1a1208;
+    border-color: var(--amber-bright);
+  }
+  /* Mini chart for insights */
+  .mini-chart {
+    margin: 10px 0 12px 0;
+    padding: 12px;
+    background: var(--bg-base);
+    border-radius: 10px;
+    border: 1px solid var(--bg-border-soft);
+  }
+  .mini-chart-title {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9.5px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin: 0 0 10px 0;
+  }
+  .mini-chart-row {
+    display: grid;
+    grid-template-columns: 90px 1fr 60px;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 6px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+  }
+  .mini-chart-row .label { color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .mini-chart-row .bar { height: 6px; background: var(--bg-border); border-radius: 3px; overflow: hidden; }
+  .mini-chart-row .fill { height: 100%; border-radius: 3px; }
+  .mini-chart-row .fill.work { background: var(--work); }
+  .mini-chart-row .fill.distract { background: var(--distract); }
+  .mini-chart-row .fill.emerald { background: var(--emerald); }
+  .mini-chart-row .fill.amber { background: var(--amber-bright); }
+  .mini-chart-row .value { color: var(--text-secondary); text-align: right; }
+  .mini-chart-row .value.danger { color: var(--distract); }
+
+  /* ---- Goals page ---- */
+  .seg-control {
+    display: flex;
+    background: var(--bg-surface);
+    border-radius: 10px;
+    padding: 3px;
+    margin-top: 16px;
+    border: 1px solid var(--bg-border-soft);
+  }
+  .seg-control button {
+    flex: 1;
+    padding: 8px 10px;
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    font-family: 'Inter', sans-serif;
+    font-size: 13px;
+    font-weight: 500;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .seg-control button.active {
+    background: var(--bg-elev);
+    color: var(--text-primary);
+    box-shadow: 0 1px 2px rgba(0,0,0,0.3);
+  }
+
+  .goal-card {
+    margin-top: 12px;
+    padding: 16px;
+    background: var(--bg-surface);
+    border: 1px solid var(--bg-border-soft);
+    border-radius: 14px;
+  }
+  .goal-card .head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .goal-card .title {
+    font-family: 'Fraunces', serif;
+    font-size: 16px;
+    font-weight: 400;
+    color: var(--text-primary);
+    margin: 0;
+    letter-spacing: -0.01em;
+    line-height: 1.3;
+  }
+  .goal-card .sub {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    color: var(--text-muted);
+    margin-top: 4px;
+    line-height: 1.4;
+  }
+  .goal-card .pct {
+    font-family: 'Fraunces', serif;
+    font-size: 22px;
+    color: var(--text-primary);
+    flex-shrink: 0;
+  }
+  .goal-card.over .pct { color: var(--red); }
+  .goal-card.complete .pct { color: var(--emerald); }
+  .goal-card .progress {
+    height: 4px;
+    background: var(--bg-border);
+    border-radius: 2px;
+    overflow: hidden;
+    margin-bottom: 10px;
+  }
+  .goal-card .progress-fill {
+    height: 100%;
+    background: var(--amber-bright);
+    border-radius: 2px;
+  }
+  .goal-card.over .progress-fill { background: var(--red); }
+  .goal-card.complete .progress-fill { background: var(--emerald); }
+  .goal-card .meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    color: var(--text-muted);
+    align-items: center;
+  }
+  .goal-card .meta .dot { color: var(--text-faint); }
+  .goal-card .meta .ok { color: var(--emerald); }
+  .goal-card .meta .danger { color: var(--red); }
+  .goal-card .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 8px;
+    border-radius: 6px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin-top: 6px;
+  }
+  .badge.over { background: var(--red-veil); color: var(--red); }
+  .badge.strong { background: var(--amber-veil); color: var(--amber-glow); }
+  .badge.slip { background: var(--indigo-veil); color: var(--indigo); }
+  .badge.complete { background: var(--emerald-veil); color: var(--emerald); }
+
+  /* ---- Agents page ---- */
+  .agent-group-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin: 22px 0 10px 0;
+  }
+  .agent-group-label:first-of-type { margin-top: 14px; }
+  .agent-card {
+    margin-top: 8px;
+    padding: 14px 16px;
+    background: var(--bg-surface);
+    border: 1px solid var(--bg-border-soft);
+    border-radius: 14px;
+  }
+  .agent-card.disabled { opacity: 0.55; }
+  .agent-card .head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 8px;
+  }
+  .agent-card .ic {
+    width: 34px; height: 34px;
+    border-radius: 10px;
+    background: var(--bg-elev);
+    display: flex; align-items: center; justify-content: center;
+    color: var(--amber-glow);
+    font-size: 16px;
+    flex-shrink: 0;
+  }
+  .agent-card.tracking .ic { color: var(--work); background: var(--work-veil); }
+  .agent-card.analysis .ic { color: var(--amber-glow); background: var(--amber-veil); }
+  .agent-card.action .ic { color: var(--play); background: var(--play-veil); }
+  .agent-card .info { flex: 1; min-width: 0; }
+  .agent-card .type {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin-bottom: 2px;
+  }
+  .agent-card .name {
+    font-family: 'Fraunces', serif;
+    font-size: 15px;
+    font-weight: 400;
+    color: var(--text-primary);
+    margin: 0;
+    letter-spacing: -0.005em;
+    line-height: 1.2;
+  }
+  .agent-card .desc {
+    font-family: 'Inter', sans-serif;
+    font-size: 12.5px;
+    color: var(--text-secondary);
+    margin: 8px 0 8px 0;
+    line-height: 1.45;
+  }
+  .agent-card .status {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    color: var(--text-muted);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .agent-card .status .live-dot {
+    width: 5px; height: 5px;
+    border-radius: 50%;
+    background: var(--emerald);
+    box-shadow: 0 0 0 2.5px rgba(52,211,153,0.18);
+  }
+  .agent-card.disabled .status .live-dot { background: var(--text-faint); box-shadow: none; }
+  .agent-card .status .live-text { color: var(--emerald); }
+  .agent-card.disabled .status .live-text { color: var(--text-muted); }
+
+  /* iOS-style toggle switch */
+  .ios-toggle {
+    width: 44px; height: 26px;
+    background: var(--bg-border);
+    border-radius: 13px;
+    position: relative;
+    cursor: pointer;
+    transition: background 0.25s;
+    flex-shrink: 0;
+  }
+  .ios-toggle.on { background: var(--emerald); }
+  .ios-toggle::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 22px; height: 22px;
+    background: #fff;
+    border-radius: 50%;
+    box-shadow: 0 2px 4px rgba(0,0,0,0.3);
+    transition: transform 0.25s;
+  }
+  .ios-toggle.on::after { transform: translateX(18px); }
+
+  /* ---- Bottom Tab Bar ---- */
+  .tabbar {
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    height: var(--tabbar-h);
+    background: rgba(10,10,12,0.85);
+    backdrop-filter: blur(24px) saturate(180%);
+    -webkit-backdrop-filter: blur(24px) saturate(180%);
+    border-top: 0.5px solid var(--bg-border-soft);
+    display: flex;
+    padding: 6px 0 26px 0; /* 26px reserves home indicator area */
+    z-index: 200;
+  }
+  .tab {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    border: none;
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+    padding: 4px 0;
+    transition: color 0.15s;
+  }
+  .tab.active { color: var(--amber-glow); }
+  .tab svg { display: block; }
+  .tab-label {
+    font-family: -apple-system, 'Inter', sans-serif;
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 0;
+  }
+  /* Home indicator */
+  .home-indicator {
+    position: absolute;
+    bottom: 8px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 134px;
+    height: 5px;
+    background: var(--text-primary);
+    opacity: 0.55;
+    border-radius: 3px;
+    z-index: 250;
+  }
+
+  /* Goal card actions */
+  .goal-card .head-actions {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+  .goal-edit-btn {
+    width: 28px; height: 28px;
+    border-radius: 8px;
+    background: var(--bg-elev);
+    border: 1px solid var(--bg-border-soft);
+    color: var(--text-muted);
+    display: flex; align-items: center; justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: all 0.15s;
+    margin-top: 2px;
+  }
+  .goal-edit-btn:active { background: var(--bg-border); color: var(--amber-glow); }
+
+  /* Modal sheet (iOS-style) */
+  .modal-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(0,0,0,0.55);
+    z-index: 300;
+    display: none;
+    align-items: flex-end;
+    justify-content: center;
+    animation: overlayFade 0.25s ease both;
+  }
+  .modal-overlay.open { display: flex; }
+  .modal-sheet {
+    width: 100%;
+    max-height: 85%;
+    background: var(--bg-surface);
+    border-radius: 18px 18px 0 0;
+    padding: 14px 20px 32px 20px;
+    overflow-y: auto;
+    animation: sheetSlideUp 0.3s cubic-bezier(0.32, 0.72, 0, 1) both;
+    border-top: 1px solid var(--bg-border);
+  }
+  .modal-grabber {
+    width: 36px; height: 5px;
+    background: var(--bg-border);
+    border-radius: 3px;
+    margin: 0 auto 16px;
+  }
+  .modal-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 18px;
+  }
+  .modal-title {
+    font-family: 'Fraunces', serif;
+    font-size: 22px;
+    font-weight: 400;
+    color: var(--text-primary);
+    margin: 0;
+    letter-spacing: -0.01em;
+  }
+  .modal-close, .modal-save {
+    background: transparent;
+    border: none;
+    font-family: 'Inter', sans-serif;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    padding: 4px 0;
+  }
+  .modal-close { color: var(--text-secondary); }
+  .modal-save { color: var(--amber-glow); font-weight: 600; }
+
+  .form-field { margin-bottom: 16px; }
+  .form-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9.5px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    display: block;
+    margin-bottom: 6px;
+  }
+  .form-input, .form-textarea, .form-select {
+    width: 100%;
+    background: var(--bg-base);
+    border: 1px solid var(--bg-border-soft);
+    border-radius: 10px;
+    padding: 12px 14px;
+    color: var(--text-primary);
+    font-family: 'Inter', sans-serif;
+    font-size: 14px;
+    -webkit-appearance: none;
+    appearance: none;
+    transition: border-color 0.15s;
+  }
+  .form-input:focus, .form-textarea:focus, .form-select:focus {
+    outline: none;
+    border-color: var(--amber-mid);
+  }
+  .form-textarea { min-height: 60px; resize: none; line-height: 1.4; }
+  .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .pill-row { display: flex; flex-wrap: wrap; gap: 6px; }
+  .pill-row .pill {
+    padding: 8px 12px;
+    border-radius: 10px;
+    border: 1px solid var(--bg-border);
+    background: transparent;
+    color: var(--text-secondary);
+    font-family: 'Inter', sans-serif;
+    font-size: 12.5px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .pill-row .pill .swatch { width: 7px; height: 7px; border-radius: 50%; }
+  .pill-row .pill.active {
+    border-color: var(--amber-mid);
+    color: var(--amber-glow);
+    background: var(--amber-veil);
+  }
+
+  /* Animations */
+  @keyframes pulse { 0%, 100% { opacity: 1 } 50% { opacity: 0.4 } }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+  @keyframes overlayFade { from { background: rgba(0,0,0,0); } to { background: rgba(0,0,0,0.55); } }
+  @keyframes sheetSlideUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+</style>
+</head>
+<body>
+
+<div class="phone">
+
+  <!-- Status bar -->
+  <div class="statusbar">
+    <span class="time" id="ios-time">14:32</span>
+    <div class="indicators">
+      <!-- Signal -->
+      <svg width="17" height="11" viewBox="0 0 17 11" fill="currentColor">
+        <rect x="0" y="7" width="3" height="4" rx="0.5"/>
+        <rect x="4.5" y="5" width="3" height="6" rx="0.5"/>
+        <rect x="9" y="3" width="3" height="8" rx="0.5"/>
+        <rect x="13.5" y="0" width="3" height="11" rx="0.5"/>
+      </svg>
+      <!-- Wifi -->
+      <svg width="16" height="11" viewBox="0 0 16 11" fill="currentColor">
+        <path d="M8 11l-1.5-1.5C7 9 7.5 9 8 9s1 0 1.5.5L8 11z"/>
+        <path d="M5.5 8.5C6.2 7.8 7 7.4 8 7.4s1.8.4 2.5 1.1l1-1c-1-1-2.2-1.5-3.5-1.5s-2.5.5-3.5 1.5l1 1z" opacity="0.85"/>
+        <path d="M3.5 6.5C4.7 5.3 6.3 4.6 8 4.6s3.3.7 4.5 1.9l1-1C12 4 10.1 3.1 8 3.1S4 4 2.5 5.5l1 1z" opacity="0.7"/>
+        <path d="M1.5 4.5C3.3 2.7 5.6 1.8 8 1.8s4.7.9 6.5 2.7l1-1C13.5 1.5 10.8.4 8 .4S2.5 1.5.5 3.5l1 1z" opacity="0.55"/>
+      </svg>
+      <!-- Battery -->
+      <svg width="27" height="13" viewBox="0 0 27 13" fill="none">
+        <rect x="0.5" y="0.5" width="22" height="12" rx="3" stroke="currentColor" stroke-opacity="0.4"/>
+        <rect x="2" y="2" width="19" height="9" rx="1.5" fill="currentColor"/>
+        <rect x="23.5" y="4" width="2" height="5" rx="1" fill="currentColor" fill-opacity="0.4"/>
+      </svg>
+    </div>
+  </div>
+
+  <!-- Scroll area (one per active page) -->
+  <div class="scroll-area" id="scroll">
+
+    <!-- ============= TODAY ============= -->
+    <div class="page active" id="page-today">
+      <div class="navbar" id="nav-today">
+        <div class="nav-row">
+          <span class="nav-title-compact">Today</span>
+          <div style="display:flex; align-items:center; gap:8px;">
+            <span class="live-pill"><span class="dot"></span> Tracking</span>
+            <button class="gear-btn" aria-label="Settings">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+            </button>
+          </div>
+        </div>
+        <h1 class="large-title">Good afternoon, <span class="accent">XQi</span>.</h1>
+        <p class="large-subtitle" id="hero-clock">FRIDAY · MAY 1 · 14:32</p>
+      </div>
+
+      <div class="scroll-content">
+
+        <!-- Now tracking -->
+        <div class="now-card">
+          <div class="now-head">
+            <div class="app-icon figma live">F</div>
+            <div class="now-meta">
+              <div class="now-label"><span class="dot"></span> Now tracking</div>
+              <h3 class="now-title">Figma · Pricing model</h3>
+              <p class="now-sub">Started 17 min ago · <span class="work">WORK</span></p>
+            </div>
+          </div>
+          <div class="now-stats">
+            <div>
+              <p class="now-stat-label">Focus today</p>
+              <p class="now-stat-value focus">3h 42m</p>
+            </div>
+            <div>
+              <p class="now-stat-label">Distracted</p>
+              <p class="now-stat-value distract">47m</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- KPI strip -->
+        <div class="kpi-strip">
+          <div class="kpi">
+            <div class="kpi-label">Focus %</div>
+            <div class="kpi-value">73<span class="unit">%</span></div>
+            <div class="kpi-trend">▲ +8</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">Goal</div>
+            <div class="kpi-value accent">68<span class="unit">%</span></div>
+            <div class="kpi-trend" style="color: var(--text-muted);">2d left</div>
+          </div>
+          <div class="kpi">
+            <div class="kpi-label">Streak</div>
+            <div class="kpi-value">7<span class="unit">d</span></div>
+            <div class="kpi-trend">▲ best</div>
+          </div>
+        </div>
+
+        <!-- Donut card -->
+        <div class="donut-card">
+          <svg width="92" height="92" viewBox="0 0 120 120">
+            <circle cx="60" cy="60" r="44" fill="none" stroke="var(--bg-border-soft)" stroke-width="14"/>
+            <circle cx="60" cy="60" r="44" fill="none" stroke="var(--emerald)" stroke-width="14"
+              stroke-dasharray="201.8 74.7" transform="rotate(-90 60 60)"/>
+            <circle cx="60" cy="60" r="44" fill="none" stroke="var(--distract)" stroke-width="14"
+              stroke-dasharray="55.3 221.2" stroke-dashoffset="-201.8" transform="rotate(-90 60 60)"/>
+            <circle cx="60" cy="60" r="44" fill="none" stroke="var(--neutral)" stroke-width="14"
+              stroke-dasharray="19.4 257.1" stroke-dashoffset="-257.1" transform="rotate(-90 60 60)"/>
+            <text x="60" y="58" text-anchor="middle" font-family="Fraunces" font-size="28" fill="var(--text-primary)">73</text>
+            <text x="60" y="74" text-anchor="middle" font-family="JetBrains Mono" font-size="9" fill="var(--text-muted)" letter-spacing="1">FOCUS %</text>
+          </svg>
+          <div class="donut-side">
+            <p class="day-summary">
+              <span class="seg"><span class="dot" style="background: var(--emerald);"></span><span class="num">73%</span> focus</span>
+              <span class="seg"><span class="dot" style="background: var(--distract);"></span><span class="num">20%</span> distract</span>
+            </p>
+            <p class="label-mono">Focus by category · 3h 56m</p>
+            <div class="cat-strip">
+              <span class="cat-seg cat-study" style="flex: 72;"></span>
+              <span class="cat-seg cat-work" style="flex: 164;"></span>
+              <span class="cat-seg cat-play" style="flex: 36;"></span>
+            </div>
+            <div class="cat-mini-legend">
+              <span class="item"><span class="swatch" style="background: var(--study);"></span>1h12</span>
+              <span class="item"><span class="swatch" style="background: var(--work);"></span>2h44</span>
+              <span class="item"><span class="swatch" style="background: var(--play);"></span>36m</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Activity timeline -->
+        <div class="section-head">
+          <h3>Today's activity</h3>
+          <span class="sub">10 entries</span>
+        </div>
+
+        <div class="chip-row-wrap">
+          <div class="chip-row" id="filter-chips">
+            <button class="chip active" data-filter="all" onclick="filterTimeline('all', this)">All</button>
+            <button class="chip f-study" data-filter="study" onclick="filterTimeline('study', this)"><span class="swatch" style="background: var(--study);"></span> Study</button>
+            <button class="chip f-work" data-filter="work" onclick="filterTimeline('work', this)"><span class="swatch" style="background: var(--work);"></span> Work</button>
+            <button class="chip f-play" data-filter="play" onclick="filterTimeline('play', this)"><span class="swatch" style="background: var(--play);"></span> Play</button>
+            <button class="chip f-distract" data-filter="distract" onclick="filterTimeline('distract', this)"><span class="swatch" style="background: var(--distract);"></span> Distract</button>
+            <button class="chip f-neutral" data-filter="neutral" onclick="filterTimeline('neutral', this)"><span class="swatch" style="background: var(--neutral);"></span> Neutral</button>
+          </div>
+        </div>
+
+        <div class="timeline" id="timeline">
+          <div class="activity-row" data-cat="work">
+            <span class="activity-time">14:32</span>
+            <div class="activity-icon figma">F</div>
+            <div class="activity-info">
+              <div class="activity-name">Figma — Pricing model</div>
+              <div class="activity-detail">Frame 4 · still active</div>
+            </div>
+            <div class="activity-meta">
+              <span class="activity-tag cat-work">WORK</span>
+              <span class="activity-duration">17m</span>
+            </div>
+          </div>
+          <div class="activity-row" data-cat="work">
+            <span class="activity-time">14:08</span>
+            <div class="activity-icon claude">C</div>
+            <div class="activity-info">
+              <div class="activity-name">Claude — Pricing chat</div>
+              <div class="activity-detail">10 messages · on goal</div>
+            </div>
+            <div class="activity-meta">
+              <span class="activity-tag cat-work">WORK</span>
+              <span class="activity-duration">22m</span>
+            </div>
+          </div>
+          <div class="activity-row" data-cat="distract">
+            <span class="activity-time">13:54</span>
+            <div class="activity-icon twitter">𝕏</div>
+            <div class="activity-info">
+              <div class="activity-name">Twitter / X</div>
+              <div class="activity-detail">Home feed · off-goal</div>
+            </div>
+            <div class="activity-meta">
+              <span class="activity-tag cat-distract">DISTRACT</span>
+              <span class="activity-duration">14m</span>
+            </div>
+          </div>
+          <div class="activity-row" data-cat="study">
+            <span class="activity-time">13:30</span>
+            <div class="activity-icon coursera">C</div>
+            <div class="activity-info">
+              <div class="activity-name">Coursera — Behavioral econ</div>
+              <div class="activity-detail">Module 4 · video</div>
+            </div>
+            <div class="activity-meta">
+              <span class="activity-tag cat-study">STUDY</span>
+              <span class="activity-duration">24m</span>
+            </div>
+          </div>
+          <div class="activity-row" data-cat="work">
+            <span class="activity-time">13:00</span>
+            <div class="activity-icon notion">N</div>
+            <div class="activity-info">
+              <div class="activity-name">Notion — Q2 pricing doc</div>
+              <div class="activity-detail">Editing · on goal</div>
+            </div>
+            <div class="activity-meta">
+              <span class="activity-tag cat-work">WORK</span>
+              <span class="activity-duration">28m</span>
+            </div>
+          </div>
+          <div class="activity-row" data-cat="neutral">
+            <span class="activity-time">12:45</span>
+            <div class="activity-icon gmail">G</div>
+            <div class="activity-info">
+              <div class="activity-name">Gmail</div>
+              <div class="activity-detail">Inbox sweep · 8 emails</div>
+            </div>
+            <div class="activity-meta">
+              <span class="activity-tag cat-neutral">NEUTRAL</span>
+              <span class="activity-duration">12m</span>
+            </div>
+          </div>
+          <div class="activity-row" data-cat="play">
+            <span class="activity-time">12:12</span>
+            <div class="activity-icon spotify">♪</div>
+            <div class="activity-info">
+              <div class="activity-name">Spotify — Lunch playlist</div>
+              <div class="activity-detail">Background music</div>
+            </div>
+            <div class="activity-meta">
+              <span class="activity-tag cat-play">PLAY</span>
+              <span class="activity-duration">36m</span>
+            </div>
+          </div>
+          <div class="activity-row" data-cat="work">
+            <span class="activity-time">10:58</span>
+            <div class="activity-icon vscode">V</div>
+            <div class="activity-info">
+              <div class="activity-name">VS Code — focusos repo</div>
+              <div class="activity-detail">page.tsx, dashboard.tsx</div>
+            </div>
+            <div class="activity-meta">
+              <span class="activity-tag cat-work">WORK</span>
+              <span class="activity-duration">1h 14m</span>
+            </div>
+          </div>
+          <div class="activity-row" data-cat="distract">
+            <span class="activity-time">10:42</span>
+            <div class="activity-icon youtube">▶</div>
+            <div class="activity-info">
+              <div class="activity-name">YouTube — random feed</div>
+              <div class="activity-detail">Drift after standup</div>
+            </div>
+            <div class="activity-meta">
+              <span class="activity-tag cat-distract">DISTRACT</span>
+              <span class="activity-duration">16m</span>
+            </div>
+          </div>
+          <div class="activity-row" data-cat="study">
+            <span class="activity-time">9:54</span>
+            <div class="activity-icon kindle">K</div>
+            <div class="activity-info">
+              <div class="activity-name">Kindle — Thinking in Systems</div>
+              <div class="activity-detail">Ch. 3 · 28 pages</div>
+            </div>
+            <div class="activity-meta">
+              <span class="activity-tag cat-study">STUDY</span>
+              <span class="activity-duration">48m</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Insights teaser -->
+        <div class="section-head">
+          <h3>Insights from today</h3>
+          <button class="head-action" onclick="showTab('insights')">View all →</button>
+        </div>
+
+        <div class="insight pattern unseen">
+          <span class="unread-dot"></span>
+          <div class="ic-wrap">◇</div>
+          <div class="header"><span class="type">Pattern</span><span class="when">2h ago</span></div>
+          <h4 class="title">Twitter drift correlates with stalled goal progress.</h4>
+          <p class="body">Days you spent &gt; 10 min on Twitter, your "Ship pricing model" goal advanced 0.4× as much. Strongest signal in your data this week.</p>
+          <div class="actions">
+            <button class="action-btn primary">→ Block Twitter during work blocks</button>
+            <button class="action-btn">Snooze</button>
+          </div>
+        </div>
+
+        <div class="insight nudge">
+          <div class="ic-wrap">◐</div>
+          <div class="header"><span class="type">Nudge</span><span class="when">5h ago</span></div>
+          <h4 class="title">3.4 hours of screen time without a break.</h4>
+          <p class="body">Continuous desk presence since 11:08am — 1h 54m past the 90-min quality threshold.</p>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- ============= GOALS ============= -->
+    <div class="page" id="page-goals">
+      <div class="navbar" id="nav-goals">
+        <div class="nav-row">
+          <span class="nav-title-compact">Goals</span>
+          <button class="gear-btn" aria-label="New goal" style="color: var(--amber-glow);" onclick="openGoalModal()">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+          </button>
+        </div>
+        <h1 class="large-title">Goals</h1>
+        <p class="large-subtitle">5 active · 3 on track · 1 over budget</p>
+      </div>
+
+      <div class="scroll-content">
+        <div class="seg-control">
+          <button class="active" onclick="switchGoals('short', this)">Short-term</button>
+          <button onclick="switchGoals('long', this)">Long-term</button>
+        </div>
+
+        <div id="goals-short">
+          <div class="goal-card">
+            <div class="head">
+              <div style="flex: 1;">
+                <p class="title">Ship pricing model v2</p>
+                <p class="sub">Tracked via WORK time on Figma + Notion + Claude</p>
+              </div>
+              <div class="head-actions">
+                <span class="pct">68%</span>
+                <button class="goal-edit-btn" aria-label="Edit goal" onclick="openGoalModal('edit', 'Ship pricing model v2')">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                </button>
+              </div>
+            </div>
+            <div class="progress"><div class="progress-fill" style="width: 68%;"></div></div>
+            <div class="meta">
+              <span>Due Fri May 8</span>
+              <span class="dot">·</span>
+              <span class="ok">on track</span>
+              <span class="dot">·</span>
+              <span>4h 12m logged</span>
+            </div>
+          </div>
+
+          <div class="goal-card over">
+            <div class="head">
+              <div style="flex: 1;">
+                <p class="title">&lt; 30 min on social this week</p>
+                <p class="sub">Tracked via DISTRACT time on Twitter, Reddit</p>
+                <span class="badge over">⚠ Over cap</span>
+              </div>
+              <div class="head-actions">
+                <span class="pct">112%</span>
+                <button class="goal-edit-btn" aria-label="Edit goal" onclick="openGoalModal('edit', 'Social cap')">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                </button>
+              </div>
+            </div>
+            <div class="progress"><div class="progress-fill" style="width: 100%;"></div></div>
+            <div class="meta">
+              <span>34 / 30 min</span>
+              <span class="dot">·</span>
+              <span class="danger">over budget</span>
+            </div>
+          </div>
+
+          <div class="goal-card">
+            <div class="head">
+              <div style="flex: 1;">
+                <p class="title">2 deep work blocks per day, M–F</p>
+                <p class="sub">30+ min uninterrupted WORK sessions</p>
+                <span class="badge strong">▲ Almost there</span>
+              </div>
+              <div class="head-actions">
+                <span class="pct">80%</span>
+                <button class="goal-edit-btn" aria-label="Edit goal" onclick="openGoalModal('edit', 'Deep work blocks')">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                </button>
+              </div>
+            </div>
+            <div class="progress"><div class="progress-fill" style="width: 80%;"></div></div>
+            <div class="meta">
+              <span>8/10 blocks done</span>
+              <span class="dot">·</span>
+              <span>2 days left</span>
+            </div>
+          </div>
+        </div>
+
+        <div id="goals-long" style="display:none;">
+          <div class="goal-card">
+            <div class="head">
+              <div style="flex: 1;">
+                <p class="title">Launch FocusOS v1</p>
+                <p class="sub">Tracked via WORK time in VS Code + commits</p>
+              </div>
+              <div class="head-actions">
+                <span class="pct">42%</span>
+                <button class="goal-edit-btn" aria-label="Edit goal" onclick="openGoalModal('edit', 'Launch FocusOS v1')">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                </button>
+              </div>
+            </div>
+            <div class="progress"><div class="progress-fill" style="width: 42%;"></div></div>
+            <div class="meta">
+              <span>End of June</span>
+              <span class="dot">·</span>
+              <span class="ok">on track</span>
+            </div>
+          </div>
+
+          <div class="goal-card">
+            <div class="head">
+              <div style="flex: 1;">
+                <p class="title">Finish behavioral econ course</p>
+                <p class="sub">Tracked via STUDY time on Coursera</p>
+                <span class="badge slip">◐ Slipping</span>
+              </div>
+              <div class="head-actions">
+                <span class="pct">55%</span>
+                <button class="goal-edit-btn" aria-label="Edit goal" onclick="openGoalModal('edit', 'Behavioral econ course')">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                </button>
+              </div>
+            </div>
+            <div class="progress"><div class="progress-fill" style="width: 55%;"></div></div>
+            <div class="meta">
+              <span>4/8 modules done</span>
+              <span class="dot">·</span>
+              <span>6 weeks remaining</span>
+            </div>
+          </div>
+
+          <div class="goal-card complete">
+            <div class="head">
+              <div style="flex: 1;">
+                <p class="title">Read 30 min daily</p>
+                <p class="sub">Tracked via STUDY time on Kindle + Readwise</p>
+                <span class="badge complete">★ Complete</span>
+              </div>
+              <div class="head-actions">
+                <span class="pct">100%</span>
+                <button class="goal-edit-btn" aria-label="Edit goal" onclick="openGoalModal('edit', 'Read 30 min daily')">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                </button>
+              </div>
+            </div>
+            <div class="progress"><div class="progress-fill" style="width: 100%;"></div></div>
+            <div class="meta">
+              <span class="ok">28 day streak</span>
+              <span class="dot">·</span>
+              <span>habit locked in</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============= AGENTS ============= -->
+    <div class="page" id="page-agents">
+      <div class="navbar" id="nav-agents">
+        <div class="nav-row">
+          <span class="nav-title-compact">Agents</span>
+        </div>
+        <h1 class="large-title">AI Agents</h1>
+        <p class="large-subtitle">12 active · coordinated by FocusOS</p>
+      </div>
+
+      <div class="scroll-content">
+
+        <p class="agent-group-label">Tracking · gather your activity</p>
+
+        <div class="agent-card tracking">
+          <div class="head">
+            <div class="ic">◉</div>
+            <div class="info">
+              <p class="type">Tracking</p>
+              <h4 class="name">Browser Tracking</h4>
+            </div>
+            <div class="ios-toggle on" onclick="this.classList.toggle('on')"></div>
+          </div>
+          <p class="desc">Watches browser tabs. Auto-categorizes domains as Study, Work, Play, or Distract.</p>
+          <div class="status"><span class="live-dot"></span><span class="live-text">Live</span> · 47 sites today</div>
+        </div>
+
+        <div class="agent-card tracking">
+          <div class="head">
+            <div class="ic">▣</div>
+            <div class="info">
+              <p class="type">Tracking</p>
+              <h4 class="name">Local Apps</h4>
+            </div>
+            <div class="ios-toggle on" onclick="this.classList.toggle('on')"></div>
+          </div>
+          <p class="desc">Monitors which native apps are focused. Reads window titles, never content.</p>
+          <div class="status"><span class="live-dot"></span><span class="live-text">Live</span> · 12 apps today</div>
+        </div>
+
+        <div class="agent-card tracking">
+          <div class="head">
+            <div class="ic">◎</div>
+            <div class="info">
+              <p class="type">Tracking</p>
+              <h4 class="name">Camera Presence</h4>
+            </div>
+            <div class="ios-toggle on" onclick="this.classList.toggle('on')"></div>
+          </div>
+          <p class="desc">Detects desk presence and gauges fatigue from posture. Local-only, no faces stored.</p>
+          <div class="status"><span class="live-dot"></span><span class="live-text">Live</span> · 4h 12m today</div>
+        </div>
+
+        <div class="agent-card tracking">
+          <div class="head">
+            <div class="ic">▤</div>
+            <div class="info">
+              <p class="type">Tracking</p>
+              <h4 class="name">Phone Connector</h4>
+            </div>
+            <div class="ios-toggle on" onclick="this.classList.toggle('on')"></div>
+          </div>
+          <p class="desc">Pair iOS or Android. Brings phone usage and pickups into your unified picture.</p>
+          <div class="status"><span class="live-dot"></span><span class="live-text">Live</span> · iPhone · 47 pickups</div>
+        </div>
+
+        <div class="agent-card tracking">
+          <div class="head">
+            <div class="ic">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>
+              </svg>
+            </div>
+            <div class="info">
+              <p class="type">Tracking · iPhone</p>
+              <h4 class="name">Apple Health</h4>
+            </div>
+            <div class="ios-toggle on" onclick="this.classList.toggle('on')"></div>
+          </div>
+          <p class="desc">Reads sleep, HRV, resting heart rate, mindfulness, and activity from iPhone Health. Connects body state to focus quality — see when poor sleep or low recovery tanked deep work the next day.</p>
+          <div class="status"><span class="live-dot"></span><span class="live-text">Live</span> · sleep 6h 42m · HRV 48ms · last sync 5m</div>
+        </div>
+
+        <div class="agent-card tracking disabled">
+          <div class="head">
+            <div class="ic">▦</div>
+            <div class="info">
+              <p class="type">Tracking</p>
+              <h4 class="name">Calendar Agent</h4>
+            </div>
+            <div class="ios-toggle" onclick="this.classList.toggle('on')"></div>
+          </div>
+          <p class="desc">Reads calendar to know meetings vs. focus. Pauses tracking during meetings.</p>
+          <div class="status"><span class="live-dot"></span><span class="live-text">Off</span> · connect Google or Outlook</div>
+        </div>
+
+        <p class="agent-group-label">Analysis · turn activity into signal</p>
+
+        <div class="agent-card analysis">
+          <div class="head">
+            <div class="ic">⊙</div>
+            <div class="info">
+              <p class="type">Analysis</p>
+              <h4 class="name">Smart Categorizer</h4>
+            </div>
+            <div class="ios-toggle on" onclick="this.classList.toggle('on')"></div>
+          </div>
+          <p class="desc">Classifies every activity. Learns context — YouTube tutorial ≠ doomscroll.</p>
+          <div class="status"><span class="live-dot"></span><span class="live-text">Live</span> · 96% confidence</div>
+        </div>
+
+        <div class="agent-card analysis">
+          <div class="head">
+            <div class="ic">◇</div>
+            <div class="info">
+              <p class="type">Analysis</p>
+              <h4 class="name">Pattern Detector</h4>
+            </div>
+            <div class="ios-toggle on" onclick="this.classList.toggle('on')"></div>
+          </div>
+          <p class="desc">Finds recurring behaviors — your best windows, drift triggers, what derails you.</p>
+          <div class="status"><span class="live-dot"></span><span class="live-text">Live</span> · 12 patterns this week</div>
+        </div>
+
+        <div class="agent-card analysis">
+          <div class="head">
+            <div class="ic">◈</div>
+            <div class="info">
+              <p class="type">Analysis</p>
+              <h4 class="name">Goal Analyst</h4>
+            </div>
+            <div class="ios-toggle on" onclick="this.classList.toggle('on')"></div>
+          </div>
+          <p class="desc">Translates activity into goal progress. 2h on Figma + Notion = +18% on pricing model.</p>
+          <div class="status"><span class="live-dot"></span><span class="live-text">Live</span> · 5 goals tracked</div>
+        </div>
+
+        <div class="agent-card analysis">
+          <div class="head">
+            <div class="ic">⊞</div>
+            <div class="info">
+              <p class="type">Analysis</p>
+              <h4 class="name">Daily Brief</h4>
+            </div>
+            <div class="ios-toggle on" onclick="this.classList.toggle('on')"></div>
+          </div>
+          <p class="desc">90-second morning brief and end-of-day recap. What worked, what to protect, what to watch.</p>
+          <div class="status"><span class="live-dot"></span><span class="live-text">Live</span> · today's brief 8:00</div>
+        </div>
+
+        <p class="agent-group-label">Action · do something about it</p>
+
+        <div class="agent-card action">
+          <div class="head">
+            <div class="ic">◐</div>
+            <div class="info">
+              <p class="type">Action</p>
+              <h4 class="name">Notification Agent</h4>
+            </div>
+            <div class="ios-toggle on" onclick="this.classList.toggle('on')"></div>
+          </div>
+          <p class="desc">Gentle nudges when you drift, when a goal slips, or when heads-down too long.</p>
+          <div class="status"><span class="live-dot"></span><span class="live-text">Live</span> · 3 nudges today</div>
+        </div>
+
+        <div class="agent-card action">
+          <div class="head">
+            <div class="ic">▒</div>
+            <div class="info">
+              <p class="type">Action</p>
+              <h4 class="name">Auto-Block</h4>
+            </div>
+            <div class="ios-toggle on" onclick="this.classList.toggle('on')"></div>
+          </div>
+          <p class="desc">Blocks distraction sites during focus blocks. Smart override for legit needs.</p>
+          <div class="status"><span class="live-dot"></span><span class="live-text">Live</span> · Twitter, Reddit 9–11am</div>
+        </div>
+
+        <div class="agent-card action disabled">
+          <div class="head">
+            <div class="ic">⊘</div>
+            <div class="info">
+              <p class="type">Action</p>
+              <h4 class="name">Break Coach</h4>
+            </div>
+            <div class="ios-toggle" onclick="this.classList.toggle('on')"></div>
+          </div>
+          <p class="desc">Suggests breaks tuned to fatigue signal. 90-min walk, eye-strain pause, hydration.</p>
+          <div class="status"><span class="live-dot"></span><span class="live-text">Off</span> · enable Camera first</div>
+        </div>
+
+        <div class="agent-card action">
+          <div class="head">
+            <div class="ic">⟳</div>
+            <div class="info">
+              <p class="type">Action</p>
+              <h4 class="name">Weekly Review</h4>
+            </div>
+            <div class="ios-toggle on" onclick="this.classList.toggle('on')"></div>
+          </div>
+          <p class="desc">Friday wrap-up: total time per category, goal progress, top patterns, suggestions.</p>
+          <div class="status"><span class="live-dot"></span><span class="live-text">Live</span> · next Fri 5pm</div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- ============= INSIGHTS ============= -->
+    <div class="page" id="page-insights">
+      <div class="navbar" id="nav-insights">
+        <div class="nav-row">
+          <span class="nav-title-compact">Insights</span>
+          <button class="head-action" onclick="markAllSeen()" style="color: var(--amber-glow); font-family: 'JetBrains Mono', monospace; font-size: 11px; background: transparent; border: none; padding: 0;">Mark all seen</button>
+        </div>
+        <h1 class="large-title">Insights</h1>
+        <p class="large-subtitle">6 total · <span style="color: var(--amber-glow);">3 unread</span></p>
+      </div>
+
+      <div class="scroll-content">
+
+        <div class="chip-row-wrap">
+          <div class="chip-row" id="insight-filters">
+            <button class="chip active" data-filter="all" onclick="filterInsights('all', this)">All <span style="opacity:0.5;margin-left:3px;">6</span></button>
+            <button class="chip" data-filter="pattern" onclick="filterInsights('pattern', this)">Patterns <span style="opacity:0.5;margin-left:3px;">2</span></button>
+            <button class="chip" data-filter="nudge" onclick="filterInsights('nudge', this)">Nudges <span style="opacity:0.5;margin-left:3px;">2</span></button>
+            <button class="chip" data-filter="warning" onclick="filterInsights('warning', this)">Warnings <span style="opacity:0.5;margin-left:3px;">1</span></button>
+            <button class="chip" data-filter="milestone" onclick="filterInsights('milestone', this)">Milestones <span style="opacity:0.5;margin-left:3px;">1</span></button>
+          </div>
+        </div>
+        <div id="insight-empty" style="display:none; text-align:center; padding:40px 20px; color: var(--text-muted); font-family: 'JetBrains Mono', monospace; font-size: 11px;">No insights of this type yet.</div>
+
+        <div class="insight pattern unseen" style="margin-top: 14px;">
+          <span class="unread-dot"></span>
+          <div class="ic-wrap">◇</div>
+          <div class="header"><span class="type">Pattern</span><span class="when">2h ago</span></div>
+          <h4 class="title">Twitter drift correlates with stalled goal progress.</h4>
+          <p class="body">Days you spent &gt; 10 min on Twitter, your "Ship pricing model" goal advanced 0.4× as much. Drift heaviest 1–3pm.</p>
+          <div class="mini-chart">
+            <p class="mini-chart-title">Goal progress · last 14 days</p>
+            <div class="mini-chart-row">
+              <span class="label">&lt; 10m Twitter</span>
+              <div class="bar"><div class="fill work" style="width: 88%;"></div></div>
+              <span class="value">1.0×</span>
+            </div>
+            <div class="mini-chart-row">
+              <span class="label">&gt; 10m Twitter</span>
+              <div class="bar"><div class="fill distract" style="width: 35%;"></div></div>
+              <span class="value">0.4×</span>
+            </div>
+          </div>
+          <div class="actions">
+            <button class="action-btn primary">→ Auto-block Twitter during WORK</button>
+            <button class="action-btn">Snooze 7 days</button>
+          </div>
+        </div>
+
+        <div class="insight nudge unseen">
+          <span class="unread-dot"></span>
+          <div class="ic-wrap">◐</div>
+          <div class="header"><span class="type">Nudge</span><span class="when">5h ago</span></div>
+          <h4 class="title">3.4 hours of screen time without a break.</h4>
+          <p class="body">Continuous desk presence since 11:08am. You crossed the 90-min quality threshold 1h 54m ago.</p>
+          <div class="mini-chart">
+            <p class="mini-chart-title">Continuous focus · 90-min threshold</p>
+            <div class="mini-chart-row">
+              <span class="label">Threshold</span>
+              <div class="bar"><div class="fill amber" style="width: 44%;"></div></div>
+              <span class="value">90m</span>
+            </div>
+            <div class="mini-chart-row">
+              <span class="label">You today</span>
+              <div class="bar"><div class="fill distract" style="width: 100%;"></div></div>
+              <span class="value danger">3h 24m</span>
+            </div>
+          </div>
+          <div class="actions">
+            <button class="action-btn primary">→ Start 10-min break timer</button>
+            <button class="action-btn">Already took one</button>
+          </div>
+        </div>
+
+        <div class="insight warning unseen">
+          <span class="unread-dot"></span>
+          <div class="ic-wrap">⚠</div>
+          <div class="header"><span class="type">Warning</span><span class="when">yesterday</span></div>
+          <h4 class="title">Your "social cap" goal is heading over budget.</h4>
+          <p class="body">34 min used of 30 min weekly cap, 2 days remaining. Pattern: you check Twitter ~4 min after closing Figma.</p>
+          <div class="mini-chart">
+            <p class="mini-chart-title">Social time this week · cap 30 min</p>
+            <div class="mini-chart-row"><span class="label">Mon</span><div class="bar"><div class="fill distract" style="width:18%;"></div></div><span class="value">5m</span></div>
+            <div class="mini-chart-row"><span class="label">Tue</span><div class="bar"><div class="fill distract" style="width:26%;"></div></div><span class="value">8m</span></div>
+            <div class="mini-chart-row"><span class="label">Wed</span><div class="bar"><div class="fill distract" style="width:22%;"></div></div><span class="value">7m</span></div>
+            <div class="mini-chart-row"><span class="label">Thu</span><div class="bar"><div class="fill distract" style="width:100%;"></div></div><span class="value danger">14m</span></div>
+            <div class="mini-chart-row"><span class="label">Fri</span><div class="bar"><div class="fill distract" style="width:0%;"></div></div><span class="value">0m</span></div>
+          </div>
+          <div class="actions">
+            <button class="action-btn primary">→ Add 60s cooldown after Figma close</button>
+            <button class="action-btn">Raise the cap</button>
+          </div>
+        </div>
+
+        <div class="insight pattern">
+          <div class="ic-wrap">◇</div>
+          <div class="header"><span class="type">Pattern</span><span class="when">3 days ago</span></div>
+          <h4 class="title">STUDY time pays off WORK time within 24 hours.</h4>
+          <p class="body">Days you logged 30+ min of STUDY saw 11% higher WORK output the next day. Strongest before noon.</p>
+          <div class="mini-chart">
+            <p class="mini-chart-title">Next-day WORK · 4-week sample</p>
+            <div class="mini-chart-row"><span class="label">No am study</span><div class="bar"><div class="fill work" style="width:70%;"></div></div><span class="value">2h 18m</span></div>
+            <div class="mini-chart-row"><span class="label">30m+ am study</span><div class="bar"><div class="fill emerald" style="width:78%;"></div></div><span class="value">2h 33m</span></div>
+          </div>
+        </div>
+
+        <div class="insight milestone">
+          <div class="ic-wrap">★</div>
+          <div class="header"><span class="type">Milestone</span><span class="when">today</span></div>
+          <h4 class="title">28-day reading streak completed.</h4>
+          <p class="body">28 days on, 0 off. Your "Read 30 min daily" goal has crossed from intentional habit into automatic.</p>
+          <div class="actions">
+            <button class="action-btn primary">→ Raise to 45 min</button>
+            <button class="action-btn">Set a new goal</button>
+            <button class="action-btn">Keep as-is</button>
+          </div>
+        </div>
+
+        <div class="insight nudge">
+          <div class="ic-wrap">◐</div>
+          <div class="header"><span class="type">Nudge</span><span class="when">4 days ago</span></div>
+          <h4 class="title">YouTube gets a pass on tutorial channels.</h4>
+          <p class="body">Smart Categorizer detected 22 min on Figma tutorial videos. Recategorize "design education" as STUDY?</p>
+          <div class="actions">
+            <button class="action-btn primary">→ Yes, split it</button>
+            <button class="action-btn">Keep all YouTube as DISTRACT</button>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+  </div>
+
+  <!-- New / Edit Goal modal -->
+  <div class="modal-overlay" id="goal-modal" onclick="if(event.target===this) closeGoalModal()">
+    <div class="modal-sheet">
+      <div class="modal-grabber"></div>
+      <div class="modal-head">
+        <button class="modal-close" onclick="closeGoalModal()">Cancel</button>
+        <h3 class="modal-title" id="goal-modal-title">New goal</h3>
+        <button class="modal-save" onclick="closeGoalModal()">Save</button>
+      </div>
+
+      <div class="form-field">
+        <label class="form-label">Title</label>
+        <input type="text" class="form-input" id="goal-title-input" placeholder="e.g. Ship pricing model v2" />
+      </div>
+
+      <div class="form-field">
+        <label class="form-label">Description</label>
+        <textarea class="form-textarea" placeholder="What does done look like?"></textarea>
+      </div>
+
+      <div class="form-field">
+        <label class="form-label">Track via</label>
+        <div class="pill-row">
+          <button class="pill active"><span class="swatch" style="background: var(--work);"></span> Work time</button>
+          <button class="pill"><span class="swatch" style="background: var(--study);"></span> Study time</button>
+          <button class="pill"><span class="swatch" style="background: var(--play);"></span> Play time</button>
+          <button class="pill"><span class="swatch" style="background: var(--distract);"></span> Distract cap</button>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-field" style="margin-bottom: 16px;">
+          <label class="form-label">Horizon</label>
+          <select class="form-select">
+            <option>Short-term · this week</option>
+            <option>Long-term · this quarter</option>
+          </select>
+        </div>
+        <div class="form-field" style="margin-bottom: 16px;">
+          <label class="form-label">Target</label>
+          <input type="text" class="form-input" placeholder="e.g. 10h" />
+        </div>
+      </div>
+
+      <div class="form-field">
+        <label class="form-label">Apps & sources</label>
+        <div class="pill-row">
+          <button class="pill active">Figma</button>
+          <button class="pill active">Notion</button>
+          <button class="pill active">Claude</button>
+          <button class="pill">VS Code</button>
+          <button class="pill">+ Add</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom tab bar -->
+  <nav class="tabbar">
+    <button class="tab active" data-tab="today" onclick="showTab('today')">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+        <circle cx="12" cy="12" r="9"/>
+        <path d="M12 7v5l3 2" stroke-linecap="round"/>
+      </svg>
+      <span class="tab-label">Today</span>
+    </button>
+    <button class="tab" data-tab="goals" onclick="showTab('goals')">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+        <circle cx="12" cy="12" r="9"/>
+        <circle cx="12" cy="12" r="5"/>
+        <circle cx="12" cy="12" r="1.5" fill="currentColor"/>
+      </svg>
+      <span class="tab-label">Goals</span>
+    </button>
+    <button class="tab" data-tab="agents" onclick="showTab('agents')">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+        <rect x="4" y="4" width="7" height="7" rx="1.5"/>
+        <rect x="13" y="4" width="7" height="7" rx="1.5"/>
+        <rect x="4" y="13" width="7" height="7" rx="1.5"/>
+        <rect x="13" y="13" width="7" height="7" rx="1.5"/>
+      </svg>
+      <span class="tab-label">Agents</span>
+    </button>
+    <button class="tab" data-tab="insights" onclick="showTab('insights')">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">
+        <path d="M3 17l4-6 4 4 7-10" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M14 5h4v4" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <span class="tab-label">Insights</span>
+    </button>
+  </nav>
+
+  <!-- Home indicator -->
+  <div class="home-indicator"></div>
+</div>
+
+<script>
+  // Tab switching
+  function showTab(tab) {
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.getElementById('page-' + tab).classList.add('active');
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelector('.tab[data-tab="' + tab + '"]').classList.add('active');
+    document.getElementById('scroll').scrollTop = 0;
+  }
+
+  // Collapsing nav on scroll — applies to whichever nav is visible
+  const scroll = document.getElementById('scroll');
+  scroll.addEventListener('scroll', () => {
+    const activeNav = document.querySelector('.page.active .navbar');
+    if (!activeNav) return;
+    if (scroll.scrollTop > 30) activeNav.classList.add('compact');
+    else activeNav.classList.remove('compact');
+  });
+
+  // Goals seg control
+  function switchGoals(which, btn) {
+    document.querySelectorAll('#page-goals .seg-control button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('goals-short').style.display = which === 'short' ? 'block' : 'none';
+    document.getElementById('goals-long').style.display  = which === 'long'  ? 'block' : 'none';
+  }
+
+  // Timeline filter
+  function filterTimeline(cat, btn) {
+    document.querySelectorAll('#filter-chips .chip').forEach(c => c.classList.remove('active'));
+    btn.classList.add('active');
+    document.querySelectorAll('#timeline .activity-row').forEach(row => {
+      if (cat === 'all' || row.dataset.cat === cat) row.classList.remove('hidden');
+      else row.classList.add('hidden');
+    });
+  }
+
+  // Insights mark-all-seen
+  function markAllSeen() {
+    document.querySelectorAll('.insight.unseen').forEach(i => {
+      i.classList.remove('unseen');
+      const dot = i.querySelector('.unread-dot');
+      if (dot) dot.remove();
+    });
+  }
+
+  // Insights filter
+  function filterInsights(type, btn) {
+    document.querySelectorAll('#insight-filters .chip').forEach(c => c.classList.remove('active'));
+    btn.classList.add('active');
+    let visible = 0;
+    document.querySelectorAll('#page-insights .insight').forEach(card => {
+      const match = type === 'all' || card.classList.contains(type);
+      card.style.display = match ? '' : 'none';
+      if (match) visible++;
+    });
+    document.getElementById('insight-empty').style.display = visible === 0 ? 'block' : 'none';
+  }
+
+  // Goal modal
+  function openGoalModal(mode, title) {
+    const modal = document.getElementById('goal-modal');
+    const modalTitle = document.getElementById('goal-modal-title');
+    const input = document.getElementById('goal-title-input');
+    if (mode === 'edit') {
+      modalTitle.textContent = 'Edit goal';
+      input.value = title || '';
+    } else {
+      modalTitle.textContent = 'New goal';
+      input.value = '';
+    }
+    modal.classList.add('open');
+  }
+  function closeGoalModal() {
+    document.getElementById('goal-modal').classList.remove('open');
+  }
+
+  // Pill toggles inside modal
+  document.addEventListener('click', (e) => {
+    const pill = e.target.closest('.modal-sheet .pill');
+    if (pill) pill.classList.toggle('active');
+  });
+
+  // Agent toggle — gray out card when off
+  document.querySelectorAll('.agent-card').forEach(card => {
+    const toggle = card.querySelector('.ios-toggle');
+    if (!toggle) return;
+    // Initial state sync
+    if (!toggle.classList.contains('on')) card.classList.add('disabled');
+    else card.classList.remove('disabled');
+    toggle.addEventListener('click', () => {
+      // The inline onclick already toggled .on; sync the card state on next tick
+      requestAnimationFrame(() => {
+        if (toggle.classList.contains('on')) {
+          card.classList.remove('disabled');
+          // Update status text to "Live"
+          const liveText = card.querySelector('.status .live-text');
+          if (liveText) liveText.textContent = 'Live';
+        } else {
+          card.classList.add('disabled');
+          const liveText = card.querySelector('.status .live-text');
+          if (liveText) liveText.textContent = 'Off';
+        }
+      });
+    });
+  });
+
+  // Status bar live time
+  function tickClock() {
+    const d = new Date();
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mm = String(d.getMinutes()).padStart(2, '0');
+    const t = document.getElementById('ios-time');
+    if (t) t.textContent = hh + ':' + mm;
+  }
+  tickClock();
+  setInterval(tickClock, 30000);
+</script>
+
+</body>
+</html>

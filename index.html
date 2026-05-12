@@ -1,0 +1,4423 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>FocusOS — Passive focus intelligence</title>
+<meta name="description" content="An ambient focus system that watches how you work and shows you the patterns. No logging. No ticking timers. Just signal." />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Fraunces:opsz,wght@9..144,300;9..144,400;9..144,500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg-base:        #0a0a0c;
+    --bg-surface:     #111114;
+    --bg-elev:        #16161a;
+    --bg-border:      #22222a;
+    --bg-border-soft: #1a1a22;
+    --text-primary:   #f0f0f2;
+    --text-secondary: #a8a8b0;
+    --text-muted:     #6a6a72;
+    --text-faint:     #3e3e46;
+
+    --amber-bright:   #f5b352;
+    --amber-glow:     #ffc878;
+    --amber-mid:      #c08a3e;
+    --amber-veil:     rgba(245,179,82,0.06);
+
+    --red:            #f87171;
+    --red-veil:       rgba(248,113,113,0.08);
+    --emerald:        #34d399;
+    --emerald-veil:   rgba(52,211,153,0.08);
+    --indigo:         #818cf8;
+    --indigo-veil:    rgba(129,140,248,0.08);
+    --slate:          #94a3b8;
+
+    /* Focus categories */
+    --study:          #60a5fa;
+    --study-veil:     rgba(96,165,250,0.08);
+    --work:           #22d3ee;             /* cyan — distinct from emerald which represents total focus */
+    --work-veil:      rgba(34,211,238,0.08);
+    --play:           #c084fc;
+    --play-veil:      rgba(192,132,252,0.08);
+    --distract:       #f87171;
+    --distract-veil:  rgba(248,113,113,0.08);
+    --neutral:        #94a3b8;
+    --neutral-veil:   rgba(148,163,184,0.08);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background:
+      radial-gradient(ellipse 800px 400px at 50% -200px, rgba(245,179,82,0.04), transparent 70%),
+      var(--bg-base);
+    color: var(--text-primary);
+    font-family: 'Inter', system-ui, sans-serif;
+    font-size: 14px;
+    line-height: 1.55;
+    min-height: 100vh;
+    -webkit-font-smoothing: antialiased;
+  }
+  .font-display { font-family: 'Fraunces', Georgia, serif; font-weight: 400; letter-spacing: -0.015em; }
+  .font-mono { font-family: 'JetBrains Mono', ui-monospace, monospace; }
+  .label-mono {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10.5px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+
+  /* Top nav */
+  nav.top {
+    border-bottom: 1px solid var(--bg-border-soft);
+    padding: 16px 32px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: rgba(10,10,12,0.82);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    position: sticky; top: 0; z-index: 50;
+  }
+  nav.top .brand-wrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+    padding: 4px 6px 4px 4px;
+    border-radius: 8px;
+    user-select: none;
+    transition: background .15s, opacity .15s;
+  }
+  nav.top .brand-wrap:hover { background: rgba(245,179,82,0.04); }
+  nav.top .brand-wrap:active { opacity: 0.7; }
+  nav.top .brand-mark {
+    width: 26px; height: 22px;
+    display: flex; align-items: center; justify-content: center;
+    color: var(--amber-glow);
+  }
+  nav.top .brand-mark svg { display: block; }
+  nav.top .brand { font-family: 'Fraunces', serif; font-size: 17px; letter-spacing: -0.02em; }
+  nav.top ul { list-style: none; padding: 0; margin: 0; display: flex; gap: 2px; }
+  nav.top a {
+    font-family: 'Inter', sans-serif;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-muted);
+    text-decoration: none;
+    padding: 7px 14px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: color .15s, background .15s;
+  }
+  nav.top a:hover { color: var(--text-secondary); }
+  nav.top a.active { color: var(--text-primary); background: var(--bg-surface); }
+  nav.top .right { display: flex; align-items: center; gap: 14px; }
+  nav.top .live-pill {
+    display: flex; align-items: center; gap: 7px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    padding: 5px 5px 5px 11px;
+    border-radius: 999px;
+    cursor: pointer;
+    user-select: none;
+    transition: background .2s, border-color .2s, color .2s;
+
+    /* Mode-driven colors (default = work / cyan) */
+    --pill-color:    var(--work);
+    --pill-bg:       var(--work-veil);
+    --pill-border:   rgba(34,211,238,0.22);
+    --pill-dot-bg:   rgba(34,211,238,0.18);
+    --pill-chip-bg:  rgba(34,211,238,0.16);
+
+    color: var(--pill-color);
+    background: var(--pill-bg);
+    border: 1px solid var(--pill-border);
+  }
+  nav.top .live-pill:hover {
+    background: color-mix(in srgb, var(--pill-bg) 60%, var(--pill-color) 10%);
+    border-color: color-mix(in srgb, var(--pill-border) 70%, var(--pill-color) 30%);
+  }
+  nav.top .live-pill .dot {
+    background: var(--pill-color);
+    box-shadow: 0 0 0 3px var(--pill-dot-bg);
+    transition: background .2s, box-shadow .2s;
+  }
+  nav.top .live-pill .pause-btn { color: var(--pill-color); }
+  nav.top .live-pill .pause-btn:hover {
+    background: color-mix(in srgb, transparent 70%, var(--pill-color) 14%);
+  }
+  nav.top .live-pill .pill-text {
+    min-width: 56px;                /* fits the longer of "Tracking" / "Paused" */
+    display: inline-block;
+    text-align: left;
+  }
+  nav.top .live-pill .pill-mode {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9.5px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    padding: 2px 7px;
+    border-radius: 10px;
+    background: var(--pill-chip-bg);
+    color: var(--pill-color);
+    font-weight: 500;
+    min-width: 50px;                /* fits the widest mode label ("STUDY") */
+    text-align: center;
+    box-sizing: border-box;
+    transition: background .2s, color .2s;
+  }
+
+  /* Mode color variants */
+  nav.top .live-pill.mode-study {
+    --pill-color:    var(--study);
+    --pill-bg:       var(--study-veil);
+    --pill-border:   rgba(96,165,250,0.22);
+    --pill-dot-bg:   rgba(96,165,250,0.18);
+    --pill-chip-bg:  rgba(96,165,250,0.16);
+  }
+  nav.top .live-pill.mode-play {
+    --pill-color:    var(--play);
+    --pill-bg:       var(--play-veil);
+    --pill-border:   rgba(192,132,252,0.22);
+    --pill-dot-bg:   rgba(192,132,252,0.18);
+    --pill-chip-bg:  rgba(192,132,252,0.16);
+  }
+
+  /* Paused: amber + frozen */
+  nav.top .live-pill.paused {
+    cursor: default;
+    --pill-color:    var(--amber-glow);
+    --pill-bg:       var(--amber-veil);
+    --pill-border:   rgba(245,179,82,0.22);
+    --pill-dot-bg:   transparent;
+    --pill-chip-bg:  transparent;
+  }
+  nav.top .live-pill.paused .dot {
+    box-shadow: none;
+    animation: none;
+  }
+  nav.top .live-pill.paused .pill-mode {
+    visibility: hidden;   /* hide but preserve width — nav stays put */
+  }
+  nav.top .live-pill.paused:hover {
+    background: var(--amber-veil);
+    border-color: rgba(245,179,82,0.22);
+  }
+
+  /* Chat typing indicator */
+  .typing-dots {
+    display: inline-flex;
+    gap: 4px;
+    align-items: center;
+    padding: 2px 0;
+  }
+  .typing-dots span {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--text-muted);
+    animation: typing-bounce 1.3s infinite;
+  }
+  .typing-dots span:nth-child(2) { animation-delay: 0.15s; }
+  .typing-dots span:nth-child(3) { animation-delay: 0.3s; }
+  @keyframes typing-bounce {
+    0%, 60%, 100% { transform: translateY(0); opacity: 0.35; }
+    30%           { transform: translateY(-5px); opacity: 1; }
+  }
+  .msg.typing { padding: 12px 14px; }
+  /* Dot, pause-btn, and paused styles consolidated into the
+     variable-driven .live-pill block above. */
+  nav.top .live-pill .dot {
+    width: 6px; height: 6px; border-radius: 50%;
+    animation: pulse 1.6s ease-in-out infinite;
+  }
+  nav.top .live-pill .pause-btn {
+    background: transparent;
+    border: none;
+    padding: 3px;
+    border-radius: 4px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-left: 4px;
+    transition: background .15s, color .15s;
+  }
+  nav.top .gear {
+    width: 32px; height: 32px;
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: all .15s;
+    background: transparent;
+    border: 1px solid transparent;
+  }
+  nav.top .gear:hover { color: var(--text-primary); background: var(--bg-surface); }
+  nav.top .gear.active { color: var(--text-primary); background: var(--bg-surface); border-color: var(--bg-border); }
+  nav.top .user-block {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 3px 8px 3px 6px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background .15s;
+  }
+  nav.top .user-block:hover {
+    background: rgba(245,179,82,0.06);
+  }
+  nav.top .user-icon {
+    width: 26px; height: 26px;
+    border-radius: 50%;
+    border: 1px solid rgba(245,179,82,0.35);
+    background: rgba(245,179,82,0.08);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--amber-glow);
+    flex-shrink: 0;
+    transition: border-color .15s, background .15s;
+  }
+  nav.top .user-block:hover .user-icon {
+    border-color: rgba(245,179,82,0.55);
+    background: rgba(245,179,82,0.14);
+  }
+  nav.top .user-name {
+    font-family: 'Fraunces', Georgia, serif;
+    font-size: 15px;
+    font-weight: 400;
+    color: var(--amber-glow);
+    letter-spacing: -0.005em;
+    line-height: 1;
+  }
+
+  main { animation: fadeIn .3s ease both; }
+  .container { max-width: 1080px; margin: 0 auto; padding: 36px 32px 80px; }
+
+  /* Cards */
+  .card {
+    background: var(--bg-surface);
+    border: 1px solid var(--bg-border-soft);
+    border-radius: 12px;
+    padding: 22px 24px;
+    transition: border-color .2s;
+  }
+  .card:hover { border-color: var(--bg-border); }
+
+  /* Buttons */
+  .btn-primary {
+    background: var(--amber-bright);
+    color: #1a1208;
+    border: none;
+    padding: 12px 22px;
+    border-radius: 8px;
+    font-family: 'Inter', sans-serif;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background .15s, transform .1s;
+  }
+  .btn-primary:hover { background: var(--amber-glow); }
+  .btn-primary:active { transform: translateY(1px); }
+  .btn-ghost {
+    background: transparent;
+    color: var(--text-secondary);
+    border: 1px solid var(--bg-border);
+    padding: 10px 18px;
+    border-radius: 8px;
+    font-family: 'Inter', sans-serif;
+    font-size: 13px;
+    cursor: pointer;
+    transition: all .15s;
+  }
+  .btn-ghost:hover { color: var(--text-primary); border-color: var(--text-muted); background: var(--bg-surface); }
+
+  /* Chips */
+  .chip {
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-family: 'Inter', sans-serif;
+    font-size: 12px;
+    border: 1px solid var(--bg-border);
+    color: var(--text-secondary);
+    background: transparent;
+    cursor: pointer;
+    transition: all .15s;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .chip:hover { color: var(--text-primary); border-color: var(--text-muted); }
+  .chip.active {
+    border-color: var(--amber-mid);
+    color: var(--amber-glow);
+    background: var(--amber-veil);
+  }
+  .chip .swatch { width: 7px; height: 7px; border-radius: 50%; }
+  .chip.f-study.active   { color: var(--study);    border-color: var(--study);    background: var(--study-veil); }
+  .chip.f-work.active    { color: var(--work);     border-color: var(--work);     background: var(--work-veil); }
+  .chip.f-play.active    { color: var(--play);     border-color: var(--play);     background: var(--play-veil); }
+  .chip.f-distract.active{ color: var(--distract); border-color: var(--distract); background: var(--distract-veil); }
+  .chip.f-neutral.active { color: var(--neutral);  border-color: var(--neutral);  background: var(--neutral-veil); }
+
+  /* Page swap */
+  .page { display: none; }
+  .page.active { display: block; }
+
+  @keyframes pulse { 0%,100% { opacity: 1 } 50% { opacity: 0.4 } }
+  @keyframes fadeIn { from { opacity: 0 } to { opacity: 1 } }
+  @keyframes slideUp { from { opacity: 0; transform: translateY(8px) } to { opacity: 1; transform: none } }
+  @keyframes slideInRight { from { opacity: 0; transform: translateX(40px) } to { opacity: 1; transform: none } }
+  .animate-slide-up { animation: slideUp .35s ease both; }
+
+  /* Hero greeting */
+  .hero { margin-bottom: 32px; }
+  .hero h2 { font-family: 'Fraunces', serif; font-size: 36px; font-weight: 400; margin: 0 0 6px 0; letter-spacing: -0.02em; }
+  .hero h2 .accent {
+    color: var(--amber-glow);
+    font-style: normal;
+    /* font-family inherits Fraunces from parent h2 — matches "Good afternoon," */
+  }
+  .hero p { font-family: 'JetBrains Mono', monospace; font-size: 12px; color: var(--text-muted); margin: 0; letter-spacing: 0.04em; }
+
+  /* "Now tracking" panel */
+  .now-panel {
+    border: 1px solid var(--bg-border-soft);
+    border-radius: 14px;
+    padding: 24px 28px;
+    background: linear-gradient(180deg, var(--bg-surface), var(--bg-base) 200%);
+    margin-bottom: 28px;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 24px;
+    align-items: center;
+  }
+  .now-panel .now-app {
+    display: flex; align-items: center; gap: 16px;
+  }
+  .now-panel .app-icon {
+    width: 52px; height: 52px;
+    border-radius: 12px;
+    background: linear-gradient(135deg, #ff7262, #c93b80);
+    display: flex; align-items: center; justify-content: center;
+    font-family: 'Fraunces', serif;
+    font-size: 22px;
+    color: white;
+    flex-shrink: 0;
+    position: relative;
+  }
+  .now-panel .app-icon::after {
+    content: '';
+    position: absolute;
+    bottom: -2px; right: -2px;
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    background: var(--work);
+    border: 3px solid var(--bg-base);
+  }
+  .now-panel .now-meta { min-width: 0; }
+  .now-panel .now-label {
+    font-family: 'JetBrains Mono', monospace; font-size: 10.5px;
+    letter-spacing: 0.14em; text-transform: uppercase;
+    color: var(--work);
+    margin-bottom: 6px;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .now-panel .now-label .dot {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--work);
+    box-shadow: 0 0 0 3px rgba(34,211,238,0.18);
+    animation: pulse 1.6s ease-in-out infinite;
+  }
+  .now-panel .now-title {
+    font-family: 'Fraunces', serif;
+    font-size: 22px;
+    color: var(--text-primary);
+    margin: 0;
+    letter-spacing: -0.01em;
+  }
+  .now-panel .now-sub {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    color: var(--text-muted);
+    margin-top: 4px;
+  }
+  .now-panel .now-sub .work { color: var(--work); }
+  .now-panel .now-stats {
+    display: flex; gap: 28px;
+  }
+  .now-panel .now-stat-label {
+    font-family: 'JetBrains Mono', monospace; font-size: 10px;
+    letter-spacing: 0.12em; text-transform: uppercase;
+    color: var(--text-muted);
+    margin-bottom: 4px;
+  }
+  .now-panel .now-stat-value {
+    font-family: 'Fraunces', serif;
+    font-size: 24px;
+    color: var(--text-primary);
+  }
+  .now-panel .now-stat-value.focus    { color: var(--emerald); }
+  .now-panel .now-stat-value.distract { color: var(--red); }
+
+  /* Stats grid */
+  .stats-row { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 14px; margin-bottom: 28px; }
+  .stats-row .card { padding: 20px 22px; }
+  .stat-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase;
+    color: var(--text-muted);
+    margin: 0 0 12px 0;
+  }
+  .stat-value {
+    font-family: 'Fraunces', serif;
+    font-size: 30px; font-weight: 400;
+    margin: 0; color: var(--text-primary);
+    letter-spacing: -0.02em;
+  }
+  .stat-value.accent { color: var(--amber-glow); }
+  .stat-value.focus { color: var(--emerald); }
+  .stat-value .unit {
+    font-size: 13px; color: var(--text-muted); margin-left: 4px;
+    font-family: 'JetBrains Mono', monospace; font-weight: 400;
+  }
+
+  /* Donut card */
+  .donut-card { display: flex; gap: 20px; align-items: center; }
+  .donut-card svg { flex-shrink: 0; }
+  .donut-legend { font-family: 'JetBrains Mono', monospace; font-size: 11px; flex: 1; }
+  .donut-legend .row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 3px 0; }
+  .donut-legend .row .lbl { display: flex; align-items: center; gap: 8px; color: var(--text-secondary); }
+  .donut-legend .row .swatch { width: 8px; height: 8px; border-radius: 2px; }
+  .donut-legend .row .val { color: var(--text-primary); }
+  /* Streak card */
+  .streak-card .streak-trend {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--emerald);
+    margin: 6px 0 14px 0;
+  }
+  .streak-bars {
+    display: flex;
+    align-items: flex-end;
+    gap: 5px;
+    height: 38px;
+    margin-bottom: 10px;
+  }
+  .streak-bars .bar-col {
+    flex: 1;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: stretch;
+    position: relative;
+    cursor: default;
+  }
+  .streak-bars .bar {
+    display: block;
+    width: 100%;
+    background: var(--bg-border);
+    border-radius: 3px 3px 1px 1px;
+    transition: background .15s, height .8s ease;
+    min-height: 4px;
+  }
+  .streak-bars .bar-lbl {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 8.5px;
+    color: var(--text-faint);
+    text-align: center;
+    margin-top: 3px;
+    line-height: 1;
+  }
+  .streak-bars .bar-col:hover .bar { background: var(--text-muted); }
+  .streak-bars .bar-col.current .bar {
+    background: linear-gradient(180deg, var(--amber-glow), var(--amber-mid));
+    box-shadow: 0 0 8px rgba(245,179,82,0.4);
+  }
+  .streak-bars .bar-col.current .bar-lbl {
+    color: var(--amber-glow);
+    font-weight: 500;
+  }
+  .streak-cmp {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10.5px;
+    color: var(--text-muted);
+    padding-top: 8px;
+    border-top: 1px solid var(--bg-border-soft);
+  }
+  .streak-cmp .num { color: var(--text-secondary); }
+  .streak-cmp .streak-delta {
+    color: var(--emerald);
+    font-weight: 500;
+  }
+
+  /* Day summary above category split */
+  .day-summary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+    margin: 0;
+    padding: 0;
+    font-family: 'Inter', sans-serif;
+    font-size: 12.5px;
+    color: var(--text-secondary);
+    line-height: 1.4;
+  }
+  .day-summary .seg-pct {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+  }
+  .day-summary .seg-pct .dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .day-summary .seg-pct .num {
+    color: var(--text-primary);
+    font-weight: 500;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12.5px;
+  }
+
+  /* Stacked horizontal stripe under the donut showing category split of focus time */
+  .cat-strip {
+    display: flex;
+    height: 6px;
+    border-radius: 999px;
+    overflow: hidden;
+    background: var(--bg-border-soft);
+    margin-bottom: 12px;
+    gap: 2px;
+  }
+  .cat-strip .cat-seg {
+    height: 100%;
+    transition: flex .4s ease;
+  }
+  .cat-strip .cat-seg.cat-study { background: var(--study); }
+  .cat-strip .cat-seg.cat-work  { background: var(--work); }
+  .cat-strip .cat-seg.cat-play  { background: var(--play); }
+  .cat-legend {
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .cat-legend .cat-item {
+    display: flex; align-items: center; gap: 6px;
+    color: var(--text-secondary);
+    font-size: 11px;
+  }
+  .cat-legend .cat-item .dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .cat-legend .cat-item .t {
+    color: var(--text-primary);
+    margin-left: 4px;
+  }
+
+  /* Section heading */
+  .section-head { display: flex; align-items: end; justify-content: space-between; margin-bottom: 16px; }
+  .section-head h3 { margin: 0; font-family: 'Fraunces', serif; font-size: 19px; font-weight: 400; letter-spacing: -0.01em; color: var(--text-primary); }
+  .section-head .head-sub { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--text-muted); margin-left: 12px; }
+  .section-head .head-action {
+    font-family: 'Inter', sans-serif;
+    font-size: 12px;
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: color .15s;
+    text-decoration: none;
+    background: none; border: none; padding: 0;
+  }
+  .section-head .head-action:hover { color: var(--amber-glow); }
+  section + section { margin-top: 36px; }
+
+  /* Activity timeline */
+  .timeline { position: relative; }
+  .timeline::before {
+    content: '';
+    position: absolute;
+    left: 64px;
+    top: 12px; bottom: 12px;
+    width: 1px;
+    background: var(--bg-border-soft);
+  }
+  .activity-item {
+    display: grid;
+    grid-template-columns: 56px 1fr auto;
+    gap: 16px;
+    padding: 10px 0;
+    align-items: center;
+    position: relative;
+    transition: opacity .25s;
+  }
+  .activity-time {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--text-muted);
+    text-align: right;
+  }
+  .activity-card {
+    display: flex; align-items: center; gap: 12px;
+    padding: 10px 14px;
+    background: var(--bg-surface);
+    border: 1px solid var(--bg-border-soft);
+    border-radius: 10px;
+    margin-left: 20px;
+    position: relative;
+    transition: all .15s;
+  }
+  .activity-card:hover { border-color: var(--bg-border); }
+  .activity-card::before {
+    content: '';
+    position: absolute;
+    left: -16px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--text-faint);
+    border: 2px solid var(--bg-base);
+    z-index: 1;
+  }
+  .activity-card.cat-study   ::before, .activity-card.cat-study::before    { background: var(--study); }
+  .activity-card.cat-work    ::before, .activity-card.cat-work::before     { background: var(--work); }
+  .activity-card.cat-play    ::before, .activity-card.cat-play::before     { background: var(--play); }
+  .activity-card.cat-distract::before { background: var(--distract); }
+  .activity-card.cat-neutral ::before, .activity-card.cat-neutral::before  { background: var(--neutral); }
+
+  .activity-icon {
+    width: 28px; height: 28px;
+    border-radius: 7px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 13px;
+    font-family: 'Fraunces', serif;
+    color: white;
+    flex-shrink: 0;
+  }
+  .activity-name { font-size: 13.5px; color: var(--text-primary); font-weight: 500; flex: 1; min-width: 0; }
+  .activity-detail { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--text-muted); }
+  .activity-tag {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9.5px; letter-spacing: 0.1em;
+    padding: 3px 7px;
+    border-radius: 4px;
+    flex-shrink: 0;
+  }
+  .activity-tag.cat-study    { background: var(--study-veil);    color: var(--study); }
+  .activity-tag.cat-work     { background: var(--work-veil);     color: var(--work); }
+  .activity-tag.cat-play     { background: var(--play-veil);     color: var(--play); }
+  .activity-tag.cat-distract { background: var(--distract-veil); color: var(--distract); }
+  .activity-tag.cat-neutral  { background: var(--neutral-veil);  color: var(--neutral); }
+  .activity-duration {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--text-muted);
+    text-align: right;
+    min-width: 50px;
+  }
+  .activity-item.hidden { display: none; }
+
+  /* App icon palettes */
+  .ic-figma { background: linear-gradient(135deg, #ff7262, #c93b80); }
+  .ic-vscode { background: linear-gradient(135deg, #007acc, #003d66); }
+  .ic-claude { background: linear-gradient(135deg, #d97757, #a04935); }
+  .ic-chatgpt { background: linear-gradient(135deg, #10a37f, #0c7a5f); }
+  .ic-slack { background: linear-gradient(135deg, #4a154b, #ecb22e 200%); }
+  .ic-notion { background: linear-gradient(135deg, #1f1f1f, #555); }
+  .ic-youtube { background: linear-gradient(135deg, #ff0000, #cc0000); }
+  .ic-twitter { background: linear-gradient(135deg, #1d9bf0, #0e6cb0); }
+  .ic-gmail { background: linear-gradient(135deg, #ea4335, #c5221f); }
+  .ic-spotify { background: linear-gradient(135deg, #1db954, #0e7e34); }
+  .ic-cursor { background: linear-gradient(135deg, #4a4a4a, #1a1a1a); }
+  .ic-canva { background: linear-gradient(135deg, #00c4cc, #7d2ae8); }
+  .ic-reddit { background: linear-gradient(135deg, #ff4500, #cc3700); }
+  .ic-steam { background: linear-gradient(135deg, #1b2838, #2a475e); }
+  .ic-coursera { background: linear-gradient(135deg, #2a73cc, #1a4a85); }
+  .ic-kindle { background: linear-gradient(135deg, #232f3e, #ff9900 200%); }
+
+  /* Filter chips row */
+  .filter-bar {
+    display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 18px;
+    padding: 14px 16px;
+    background: var(--bg-surface);
+    border: 1px solid var(--bg-border-soft);
+    border-radius: 10px;
+    align-items: center;
+  }
+  .filter-bar .filter-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase;
+    color: var(--text-muted);
+    margin-right: 4px;
+  }
+  .filter-bar .filter-tally {
+    margin-left: auto;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--text-muted);
+  }
+
+  /* Goals */
+  .goal-card {
+    background: var(--bg-surface);
+    border: 1px solid var(--bg-border-soft);
+    border-radius: 12px;
+    padding: 20px 22px;
+    margin-bottom: 12px;
+    transition: border-color .2s, background .3s, box-shadow .3s;
+    position: relative;
+    overflow: hidden;
+  }
+  .goal-card:hover { border-color: var(--bg-border); }
+  .goal-card .head { display: flex; align-items: start; justify-content: space-between; gap: 16px; margin-bottom: 14px; position: relative; z-index: 1; }
+  .goal-card .title-wrap { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .goal-card .title-block { flex: 1; min-width: 0; }
+  .goal-card .title { font-family: 'Fraunces', serif; font-size: 17px; color: var(--text-primary); margin: 0 0 4px 0; letter-spacing: -0.01em; display: inline; }
+  .goal-card .sub { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--text-muted); }
+  .goal-card .pct {
+    font-family: 'Fraunces', serif;
+    font-size: 22px;
+    color: var(--amber-glow);
+    flex-shrink: 0;
+  }
+  .goal-card .pct.complete { color: var(--emerald); }
+  .goal-card .progress {
+    height: 4px;
+    background: var(--bg-border-soft);
+    border-radius: 999px;
+    overflow: hidden;
+    margin-bottom: 10px;
+    position: relative;
+    z-index: 1;
+  }
+  .goal-card .progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--amber-mid), var(--amber-glow));
+    border-radius: 999px;
+    transition: width .8s ease;
+  }
+  .goal-card .progress-fill.complete { background: linear-gradient(90deg, #14b878, var(--emerald)); }
+  .goal-card .meta {
+    display: flex; gap: 16px;
+    font-family: 'JetBrains Mono', monospace; font-size: 11px;
+    color: var(--text-muted);
+    position: relative; z-index: 1;
+  }
+  .goal-card .meta .dot { color: var(--text-faint); }
+
+  /* Achievement badge inline with the title */
+  .achievement-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9.5px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    font-weight: 500;
+    flex-shrink: 0;
+  }
+  .achievement-badge .ic { font-size: 11px; line-height: 1; }
+  .achievement-badge.complete {
+    background: var(--emerald-veil);
+    color: var(--emerald);
+    border: 1px solid rgba(52,211,153,0.3);
+  }
+  .achievement-badge.strong {
+    background: var(--emerald-veil);
+    color: var(--emerald);
+  }
+  .achievement-badge.over {
+    background: var(--red-veil);
+    color: var(--red);
+  }
+  .achievement-badge.slip {
+    background: var(--amber-veil);
+    color: var(--amber-glow);
+  }
+
+  /* Level: COMPLETE — emerald glow + shimmer + sparkles */
+  .goal-card.level-complete {
+    background: linear-gradient(180deg, rgba(52,211,153,0.05), var(--bg-surface) 60%);
+    border-color: rgba(52,211,153,0.35);
+    box-shadow: 0 0 0 1px rgba(52,211,153,0.18), 0 8px 28px rgba(52,211,153,0.08);
+  }
+  .goal-card.level-complete .progress-fill {
+    background: linear-gradient(90deg, #14b878, var(--emerald), #14b878);
+    background-size: 200% 100%;
+    animation: shimmer 2.4s linear infinite;
+    box-shadow: 0 0 12px rgba(52,211,153,0.5);
+  }
+  .goal-card.level-complete .pct { color: var(--emerald); }
+  .goal-card.level-complete::after {
+    content: '✦';
+    position: absolute;
+    top: -10px; right: -10px;
+    width: 60px; height: 60px;
+    background: radial-gradient(circle, rgba(52,211,153,0.18), transparent 60%);
+    color: var(--emerald);
+    font-size: 18px;
+    display: flex; align-items: center; justify-content: center;
+    animation: twinkle 2.4s ease-in-out infinite;
+    pointer-events: none;
+    z-index: 0;
+  }
+  @keyframes shimmer {
+    0%   { background-position: 0% 0%; }
+    100% { background-position: -200% 0%; }
+  }
+  @keyframes twinkle {
+    0%, 100% { opacity: 0.7; transform: scale(1) rotate(0deg); }
+    50%      { opacity: 1;   transform: scale(1.15) rotate(20deg); }
+  }
+
+  /* Level: STRONG (80–99%) — soft emerald accent on edge */
+  .goal-card.level-strong {
+    border-color: rgba(52,211,153,0.22);
+  }
+  .goal-card.level-strong .progress-fill {
+    background: linear-gradient(90deg, var(--amber-mid), var(--emerald));
+  }
+  .goal-card.level-strong .pct { color: var(--emerald); }
+
+  /* Level: TRACK (default 30–79%) — uses default colors */
+  .goal-card.level-track .pct { color: var(--amber-glow); }
+
+  /* Level: START (<30%) — subdued */
+  .goal-card.level-start { opacity: 0.92; }
+  .goal-card.level-start .pct { color: var(--text-secondary); }
+  .goal-card.level-start .progress-fill {
+    background: linear-gradient(90deg, var(--text-muted), var(--amber-mid));
+  }
+
+  /* Level: SLIP (behind on schedule) — amber pulse */
+  .goal-card.level-slip {
+    border-color: rgba(245,179,82,0.28);
+  }
+  .goal-card.level-slip .pct { color: var(--amber-glow); animation: gentle-pulse 2.4s ease-in-out infinite; }
+  @keyframes gentle-pulse {
+    0%, 100% { opacity: 1; }
+    50%      { opacity: 0.55; }
+  }
+
+  /* Level: OVER (over budget cap) — red border, soft pulse glow */
+  .goal-card.level-over {
+    border-color: rgba(248,113,113,0.4);
+    box-shadow: 0 0 0 1px rgba(248,113,113,0.1);
+    animation: warn-pulse 3s ease-in-out infinite;
+  }
+  .goal-card.level-over .pct { color: var(--red); }
+  .goal-card.level-over .progress-fill {
+    background: linear-gradient(90deg, var(--amber-mid), var(--red));
+  }
+  @keyframes warn-pulse {
+    0%, 100% { box-shadow: 0 0 0 1px rgba(248,113,113,0.1); }
+    50%      { box-shadow: 0 0 0 1px rgba(248,113,113,0.25), 0 0 16px rgba(248,113,113,0.12); }
+  }
+
+  /* Two-col layout */
+  .two-col { display: grid; grid-template-columns: 1.5fr 1fr; gap: 28px; align-items: start; }
+
+  /* Agents */
+  .agents-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; }
+  .agent-card {
+    background: var(--bg-surface);
+    border: 1px solid var(--bg-border-soft);
+    border-radius: 12px;
+    padding: 20px 22px;
+    transition: all .15s;
+    position: relative;
+  }
+  .agent-card:hover { border-color: var(--bg-border); }
+  .agent-card .head {
+    display: flex; align-items: start; justify-content: space-between; gap: 14px;
+    margin-bottom: 12px;
+  }
+  .agent-card .icon-wrap {
+    width: 40px; height: 40px;
+    border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 17px;
+    flex-shrink: 0;
+    transition: background .25s ease, color .25s ease, filter .25s ease, opacity .25s ease;
+  }
+  .agent-card.tracking  .icon-wrap { background: var(--indigo-veil);  color: var(--indigo); }
+  .agent-card.analysis  .icon-wrap { background: var(--amber-veil);   color: var(--amber-glow); }
+  .agent-card.action    .icon-wrap { background: var(--emerald-veil); color: var(--emerald); }
+  .agent-card.disabled .icon-wrap {
+    background: var(--bg-elev) !important;
+    color: var(--text-faint) !important;
+    filter: grayscale(1);
+  }
+  .agent-card .agent-info { flex: 1; min-width: 0; }
+  .agent-card .agent-name {
+    font-family: 'Fraunces', serif;
+    font-size: 17px;
+    color: var(--text-primary);
+    margin: 0 0 3px 0;
+    letter-spacing: -0.01em;
+    transition: color .25s ease;
+  }
+  .agent-card .agent-type {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase;
+    transition: color .25s ease;
+  }
+  .agent-card.tracking .agent-type { color: var(--indigo); }
+  .agent-card.analysis .agent-type { color: var(--amber-glow); }
+  .agent-card.action   .agent-type { color: var(--emerald); }
+  .agent-card .agent-desc {
+    font-size: 13px;
+    color: var(--text-secondary);
+    line-height: 1.55;
+    margin: 0 0 12px 0;
+    transition: color .25s ease;
+  }
+  /* Disabled: dim everything */
+  .agent-card.disabled .agent-name { color: var(--text-muted); }
+  .agent-card.disabled .agent-type { color: var(--text-faint) !important; }
+  .agent-card.disabled .agent-desc { color: var(--text-faint); }
+
+  .agent-card .agent-status {
+    display: flex; align-items: center; gap: 8px;
+    padding-top: 12px;
+    border-top: 1px solid var(--bg-border-soft);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--text-muted);
+    transition: color .25s ease;
+  }
+  .agent-card .agent-status .live-dot {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--emerald);
+    box-shadow: 0 0 0 3px rgba(52,211,153,0.18);
+    animation: pulse 1.6s ease-in-out infinite;
+    transition: background .25s ease, box-shadow .25s ease;
+  }
+  .agent-card.disabled .agent-status .live-dot {
+    background: var(--text-faint);
+    box-shadow: none;
+    animation: none;
+  }
+  .agent-card.disabled .agent-status { color: var(--text-faint); }
+  .agent-card .agent-status .live-text { color: var(--emerald); margin-right: 6px; transition: color .25s ease; }
+  .agent-card.disabled .agent-status .live-text { color: var(--text-faint); }
+
+  /* Toggle switch */
+  .agent-card .toggle {
+    position: relative;
+    width: 36px; height: 20px;
+    border-radius: 999px;
+    background: var(--amber-veil);
+    border: 1px solid var(--amber-mid);
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background .25s ease, border-color .25s ease, box-shadow .25s ease;
+  }
+  .agent-card .toggle::after {
+    content: '';
+    position: absolute;
+    top: 2px; left: 18px;
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    background: var(--amber-glow);
+    transition: left .22s cubic-bezier(.5,.05,.3,1.2), background .22s ease, transform .12s ease;
+  }
+  .agent-card .toggle:hover { box-shadow: 0 0 0 4px rgba(245,179,82,0.06); }
+  .agent-card .toggle:active::after { transform: scale(0.92); }
+  .agent-card.disabled .toggle {
+    background: var(--bg-elev);
+    border-color: var(--bg-border);
+  }
+  .agent-card.disabled .toggle::after {
+    left: 2px;
+    background: var(--text-muted);
+  }
+  .agent-card.disabled .toggle:hover { box-shadow: 0 0 0 4px rgba(255,255,255,0.02); }
+
+  /* Insights */
+  .insight {
+    background: var(--bg-surface);
+    border: 1px solid var(--bg-border-soft);
+    border-radius: 12px;
+    padding: 18px 22px;
+    margin-bottom: 12px;
+    position: relative;
+    transition: all .2s;
+  }
+  .insight:hover { border-color: var(--bg-border); }
+  .insight .icon-wrap {
+    width: 32px; height: 32px;
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    margin-bottom: 12px;
+    font-size: 14px;
+  }
+  .insight.nudge     .icon-wrap { background: var(--amber-veil); color: var(--amber-glow); }
+  .insight.pattern   .icon-wrap { background: var(--indigo-veil); color: var(--indigo); }
+  .insight.milestone .icon-wrap { background: var(--emerald-veil); color: var(--emerald); }
+  .insight.warning   .icon-wrap { background: var(--red-veil); color: var(--red); }
+  .insight .header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+  .insight .type {
+    font-family: 'JetBrains Mono', monospace; font-size: 10px;
+    letter-spacing: 0.14em; text-transform: uppercase;
+  }
+  .insight.nudge     .type { color: var(--amber-glow); }
+  .insight.pattern   .type { color: var(--indigo); }
+  .insight.milestone .type { color: var(--emerald); }
+  .insight.warning   .type { color: var(--red); }
+  .insight .when { font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--text-muted); }
+  .insight .title { font-family: 'Fraunces', serif; font-size: 17px; color: var(--text-primary); margin: 0 0 8px 0; line-height: 1.35; letter-spacing: -0.01em; }
+  .insight .body { font-size: 13.5px; color: var(--text-secondary); margin: 0; line-height: 1.65; }
+  .insight .actions { display: flex; gap: 12px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--bg-border-soft); flex-wrap: wrap; }
+  .insight .action-btn {
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    font-family: 'Inter', sans-serif;
+    font-size: 12px;
+    cursor: pointer;
+    padding: 0;
+    transition: color .15s;
+  }
+  .insight .action-btn:hover { color: var(--text-primary); }
+  .insight .action-btn.primary { color: var(--amber-glow); }
+  .insight .action-btn.primary:hover { color: var(--amber-bright); }
+  .insight .unread-dot {
+    width: 6px; height: 6px; border-radius: 50%;
+    background: var(--amber-bright);
+    position: absolute; top: 22px; right: 22px;
+  }
+  .insight:not(.unseen) .unread-dot { display: none; }
+
+  /* Insight visual diagrams */
+  .insight-chart {
+    margin-top: 14px;
+    padding: 14px 16px 12px;
+    background: var(--bg-base);
+    border: 1px solid var(--bg-border-soft);
+    border-radius: 8px;
+  }
+  .insight-chart .chart-title {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9.5px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    margin: 0 0 10px 0;
+  }
+  .chart-row {
+    display: grid;
+    grid-template-columns: 150px 1fr 90px;
+    gap: 12px;
+    align-items: center;
+    padding: 4px 0;
+  }
+  .chart-row .chart-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .chart-row .chart-bar {
+    height: 8px;
+    background: var(--bg-border-soft);
+    border-radius: 999px;
+    overflow: hidden;
+    position: relative;
+  }
+  .chart-row .chart-fill {
+    height: 100%;
+    border-radius: 999px;
+    transition: width .8s ease;
+    position: relative;
+  }
+  .chart-fill.cat-work     { background: linear-gradient(90deg, var(--work), #67e8f9); }
+  .chart-fill.cat-study    { background: linear-gradient(90deg, var(--study), #93c5fd); }
+  .chart-fill.cat-play     { background: linear-gradient(90deg, var(--play), #d8b4fe); }
+  .chart-fill.cat-distract { background: linear-gradient(90deg, var(--distract), #fca5a5); }
+  .chart-fill.cat-focus    { background: linear-gradient(90deg, var(--emerald), #6ee7b7); }
+  .chart-fill.cat-amber    { background: linear-gradient(90deg, var(--amber-mid), var(--amber-glow)); }
+  .chart-fill.over { background: linear-gradient(90deg, var(--amber-mid), var(--distract)); }
+  .chart-row .chart-value {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--text-primary);
+    text-align: right;
+    white-space: nowrap;
+  }
+  .chart-row .chart-value.muted { color: var(--text-muted); }
+
+  /* Time-of-day mini bar chart */
+  .time-bars {
+    display: flex;
+    align-items: flex-end;
+    gap: 3px;
+    height: 50px;
+    margin: 6px 0 4px;
+  }
+  .time-bars .tb {
+    flex: 1;
+    background: var(--bg-border);
+    border-radius: 2px 2px 0 0;
+    min-height: 4px;
+    transition: background .15s;
+  }
+  .time-bars .tb.lo { background: var(--bg-border); }
+  .time-bars .tb.l1 { background: rgba(248,113,113,0.3); }
+  .time-bars .tb.l2 { background: rgba(248,113,113,0.55); }
+  .time-bars .tb.l3 { background: var(--distract); }
+  .time-bars .tb.peak {
+    background: var(--distract);
+    box-shadow: 0 0 8px rgba(248,113,113,0.4);
+  }
+  .time-axis {
+    display: flex;
+    justify-content: space-between;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9.5px;
+    color: var(--text-muted);
+    margin-top: 4px;
+  }
+
+  /* Streak calendar grid */
+  .streak-grid-mini {
+    display: grid;
+    grid-template-columns: repeat(28, 1fr);
+    gap: 3px;
+    margin: 6px 0 8px;
+  }
+  .streak-grid-mini .day-cell {
+    aspect-ratio: 1;
+    background: var(--emerald);
+    border-radius: 2px;
+    box-shadow: 0 0 4px rgba(52,211,153,0.4);
+  }
+  .streak-grid-mini .day-cell.dim { background: var(--bg-border); box-shadow: none; }
+  .streak-cap {
+    display: flex;
+    justify-content: space-between;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    color: var(--text-muted);
+  }
+
+  /* Stacked breakdown bar (e.g. tutorial vs other YouTube) */
+  .split-bar {
+    display: flex;
+    height: 10px;
+    border-radius: 999px;
+    overflow: hidden;
+    background: var(--bg-border-soft);
+    margin-bottom: 8px;
+  }
+  .split-bar .seg {
+    height: 100%;
+  }
+  .split-bar .seg.cat-study   { background: var(--study); }
+  .split-bar .seg.cat-distract{ background: var(--distract); }
+  .split-bar .seg.cat-work    { background: var(--work); }
+  .split-legend {
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--text-secondary);
+  }
+  .split-legend .item { display: flex; align-items: center; gap: 6px; }
+  .split-legend .item .swatch { width: 8px; height: 8px; border-radius: 2px; }
+  .split-legend .item .v { color: var(--text-primary); margin-left: 4px; }
+
+  /* Timeline (continuous activity bar with markers) */
+  .insight-timeline {
+    position: relative;
+    height: 38px;
+    margin: 8px 0 4px;
+  }
+  .insight-timeline .track {
+    position: absolute;
+    left: 0; right: 0; top: 50%;
+    height: 6px;
+    background: var(--bg-border-soft);
+    border-radius: 999px;
+    transform: translateY(-50%);
+  }
+  .insight-timeline .filled {
+    position: absolute;
+    left: 0; top: 50%;
+    height: 6px;
+    background: linear-gradient(90deg, var(--amber-mid), var(--amber-glow));
+    border-radius: 999px;
+    transform: translateY(-50%);
+  }
+  .insight-timeline .endpoint {
+    position: absolute;
+    top: 50%;
+    width: 12px; height: 12px;
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    background: var(--amber-glow);
+    box-shadow: 0 0 0 4px var(--bg-base);
+  }
+  .insight-timeline .endpoint.start {
+    background: var(--text-muted);
+  }
+  .insight-timeline .threshold {
+    position: absolute;
+    top: 50%;
+    width: 2px;
+    height: 18px;
+    background: var(--amber-glow);
+    transform: translate(-50%, -50%);
+    border-radius: 1px;
+    box-shadow: 0 0 6px rgba(245,179,82,0.5);
+  }
+  .insight-timeline .label {
+    position: absolute;
+    top: calc(50% + 14px);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9.5px;
+    color: var(--text-muted);
+    white-space: nowrap;
+    transform: translateX(-50%);
+  }
+  .insight-timeline .label.right { color: var(--amber-glow); transform: translateX(-100%); }
+  .insight-timeline .label.threshold-label {
+    color: var(--amber-glow);
+    top: calc(50% - 22px);
+  }
+
+  /* ============================================================
+     Wave companion — persistent desktop figure, bottom-right.
+     Color shifts by mode (work/study/play). Pauses with tracking.
+  ============================================================ */
+  .wave-companion {
+    position: fixed;
+    bottom: 24px;
+    right: 24px;
+    width: 220px;
+    height: 76px;
+    background: rgba(17,17,20,0.82);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid var(--bg-border);
+    border-radius: 14px;
+    padding: 6px 14px 6px 12px;
+    cursor: pointer;
+    z-index: 90;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    box-shadow:
+      0 10px 30px rgba(0,0,0,0.45),
+      0 0 0 1px rgba(245,179,82,0.04);
+    transition: transform .2s ease, box-shadow .25s ease, border-color .25s ease;
+
+    /* Default mode = WORK (matches "Now tracking: Figma" demo state) */
+    --wv-primary:        rgba(34,211,238,0.95);
+    --wv-primary-soft:   rgba(34,211,238,0.45);
+    --wv-ref:            rgba(34,211,238,0.10);
+    --wv-halo-in:        rgba(34,211,238,0.18);
+    --wv-halo-out:       rgba(34,211,238,0);
+    --wv-dot-inner:      #ecfeff;
+    --wv-dot-mid:        #22d3ee;
+    --wv-dot-fade:       rgba(34,211,238,0);
+    --wv-glow-shadow:    rgba(34,211,238,0.16);
+  }
+  .wave-companion:hover {
+    transform: translateY(-2px);
+    border-color: rgba(255,255,255,0.18);
+    box-shadow:
+      0 14px 38px rgba(0,0,0,0.55),
+      0 0 0 1px var(--wv-glow-shadow);
+  }
+  .wave-companion .wave-svg {
+    flex: 1;
+    height: 60px;
+    overflow: visible;
+  }
+  .wave-companion .wave-text {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    align-items: flex-end;
+  }
+  .wave-companion .wave-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    line-height: 1;
+    transition: color .25s;
+  }
+  .wave-companion .wave-status {
+    font-family: 'Inter', sans-serif;
+    font-size: 11px;
+    color: var(--text-secondary);
+    font-weight: 500;
+    line-height: 1;
+    transition: color .25s;
+  }
+
+  /* ===== Mode-based color overrides ===== */
+  .wave-companion.mode-study {
+    --wv-primary:        rgba(96,165,250,0.95);
+    --wv-primary-soft:   rgba(96,165,250,0.45);
+    --wv-ref:            rgba(96,165,250,0.10);
+    --wv-halo-in:        rgba(96,165,250,0.18);
+    --wv-halo-out:       rgba(96,165,250,0);
+    --wv-dot-inner:      #eff6ff;
+    --wv-dot-mid:        #60a5fa;
+    --wv-dot-fade:       rgba(96,165,250,0);
+    --wv-glow-shadow:    rgba(96,165,250,0.16);
+  }
+  .wave-companion.mode-play {
+    --wv-primary:        rgba(192,132,252,0.95);
+    --wv-primary-soft:   rgba(192,132,252,0.45);
+    --wv-ref:            rgba(192,132,252,0.10);
+    --wv-halo-in:        rgba(192,132,252,0.18);
+    --wv-halo-out:       rgba(192,132,252,0);
+    --wv-dot-inner:      #faf5ff;
+    --wv-dot-mid:        #c084fc;
+    --wv-dot-fade:       rgba(192,132,252,0);
+    --wv-glow-shadow:    rgba(192,132,252,0.16);
+  }
+
+  /* ===== Paused state: gray, no motion ===== */
+  .wave-companion.paused {
+    --wv-primary:        rgba(140,140,148,0.55);
+    --wv-primary-soft:   rgba(140,140,148,0.28);
+    --wv-ref:            rgba(140,140,148,0.08);
+    --wv-halo-in:        rgba(140,140,148,0.12);
+    --wv-halo-out:       rgba(140,140,148,0);
+    --wv-dot-inner:      #d4d4dc;
+    --wv-dot-mid:        #8a8a92;
+    --wv-dot-fade:       rgba(140,140,148,0);
+    --wv-glow-shadow:    rgba(140,140,148,0.10);
+    border-color: rgba(140,140,148,0.18);
+  }
+
+  /* SVG element color rules — driven entirely by the variables above */
+  .wave-companion .wv-path-primary   { stroke: var(--wv-primary); }
+  .wave-companion .wv-path-secondary { stroke: var(--wv-primary-soft); }
+  .wave-companion .wv-ref-line       { stroke: var(--wv-ref); }
+  .wave-companion .wv-stop-halo-in   { stop-color: var(--wv-halo-in); }
+  .wave-companion .wv-stop-halo-out  { stop-color: var(--wv-halo-out); }
+  .wave-companion .wv-stop-dot-inner { stop-color: var(--wv-dot-inner); }
+  .wave-companion .wv-stop-dot-mid   { stop-color: var(--wv-dot-mid); }
+  .wave-companion .wv-stop-dot-fade  { stop-color: var(--wv-dot-fade); }
+  .wave-companion .wv-center-dot     { fill:   var(--wv-dot-inner); }
+
+  /* Alerting state: amber outline + glow (color of wave stays in current mode) */
+  .wave-companion.alerting {
+    border-color: rgba(245,179,82,0.45);
+    box-shadow:
+      0 14px 38px rgba(0,0,0,0.55),
+      0 0 0 1px rgba(245,179,82,0.28),
+      0 0 24px rgba(245,179,82,0.18);
+  }
+  .wave-companion.alerting .wave-status { color: var(--amber-glow); }
+  .wave-companion.alerting .wave-label { color: var(--amber-glow); }
+
+  /* Chat panel — opens above the wave companion when user clicks the wave */
+  .chat-panel {
+    position: fixed;
+    bottom: 116px;
+    right: 24px;
+    width: 380px;
+    max-height: 520px;
+    background: var(--bg-elev);
+    border: 1px solid var(--bg-border);
+    border-radius: 14px;
+    box-shadow: 0 24px 60px rgba(0,0,0,0.55), 0 0 0 4px rgba(245,179,82,0.04);
+    z-index: 95;
+    display: flex;
+    flex-direction: column;
+    animation: slideInRight .25s ease both;
+    overflow: hidden;
+  }
+  .chat-panel.hidden { display: none; }
+  .chat-panel::after {
+    content: '';
+    position: absolute;
+    bottom: -7px;
+    right: 80px;
+    width: 12px;
+    height: 12px;
+    background: var(--bg-elev);
+    border-right: 1px solid var(--bg-border);
+    border-bottom: 1px solid var(--bg-border);
+    transform: rotate(45deg);
+  }
+  .chat-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--bg-border-soft);
+    gap: 12px;
+  }
+  .chat-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .chat-avatar {
+    width: 30px; height: 30px;
+    border-radius: 50%;
+    background: rgba(245,179,82,0.10);
+    border: 1px solid rgba(245,179,82,0.32);
+    display: flex; align-items: center; justify-content: center;
+    color: var(--amber-glow);
+    flex-shrink: 0;
+  }
+  .chat-name {
+    font-family: 'Fraunces', serif;
+    font-size: 15px;
+    color: var(--text-primary);
+    margin: 0;
+    letter-spacing: -0.005em;
+  }
+  .chat-substatus {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    color: var(--amber-glow);
+    margin: 1px 0 0 0;
+    display: flex; align-items: center; gap: 5px;
+    letter-spacing: 0.02em;
+  }
+  .chat-substatus .dot {
+    width: 5px; height: 5px; border-radius: 50%;
+    background: var(--amber-glow);
+    box-shadow: 0 0 0 2px rgba(245,179,82,0.18);
+    animation: pulse 1.6s ease-in-out infinite;
+  }
+  .chat-close {
+    background: none; border: none;
+    color: var(--text-muted);
+    cursor: pointer;
+    font-size: 22px;
+    line-height: 1;
+    padding: 4px 8px;
+    border-radius: 6px;
+    transition: all .15s;
+  }
+  .chat-close:hover { color: var(--text-primary); background: var(--bg-surface); }
+
+  .chat-messages {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .msg {
+    max-width: 88%;
+    padding: 10px 14px;
+    font-size: 13.5px;
+    line-height: 1.5;
+    border-radius: 10px;
+    animation: slideUp .25s ease both;
+  }
+  .msg p { margin: 0; }
+  .msg-bot {
+    background: var(--bg-surface);
+    color: var(--text-primary);
+    align-self: flex-start;
+    border-bottom-left-radius: 3px;
+  }
+  .msg-user {
+    background: var(--amber-veil);
+    border: 1px solid rgba(245,179,82,0.28);
+    color: var(--text-primary);
+    align-self: flex-end;
+    border-bottom-right-radius: 3px;
+  }
+
+  .chat-suggestions { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 16px 12px; }
+  .chat-suggestion {
+    padding: 6px 11px;
+    background: transparent;
+    border: 1px solid var(--bg-border);
+    border-radius: 999px;
+    color: var(--text-secondary);
+    font-family: 'Inter', sans-serif;
+    font-size: 11.5px;
+    cursor: pointer;
+    transition: all .15s;
+  }
+  .chat-suggestion:hover {
+    color: var(--amber-glow);
+    border-color: rgba(245,179,82,0.32);
+    background: var(--amber-veil);
+  }
+
+  .chat-input-row {
+    display: flex;
+    gap: 8px;
+    padding: 12px;
+    border-top: 1px solid var(--bg-border-soft);
+    background: rgba(0,0,0,0.15);
+  }
+  .chat-input {
+    flex: 1;
+    background: var(--bg-base);
+    border: 1px solid var(--bg-border);
+    color: var(--text-primary);
+    padding: 9px 12px;
+    border-radius: 8px;
+    font-family: 'Inter', sans-serif;
+    font-size: 13px;
+    outline: none;
+    transition: border-color .15s;
+  }
+  .chat-input:focus {
+    border-color: var(--amber-mid);
+    box-shadow: 0 0 0 3px rgba(245,179,82,0.08);
+  }
+  .chat-send {
+    background: var(--amber-bright);
+    color: #1a1208;
+    border: none;
+    border-radius: 8px;
+    width: 36px;
+    height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background .15s;
+  }
+  .chat-send:hover { background: var(--amber-glow); }
+  .chat-send:disabled {
+    background: var(--bg-elev);
+    color: var(--text-muted);
+    cursor: not-allowed;
+  }
+
+  /* User settings modal additions (reuses existing .modal infrastructure) */
+  .user-summary {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 16px 18px;
+    background: var(--bg-base);
+    border: 1px solid var(--bg-border-soft);
+    border-radius: 10px;
+    margin-bottom: 22px;
+  }
+  .user-avatar-big {
+    width: 48px; height: 48px;
+    border-radius: 50%;
+    background: rgba(245,179,82,0.10);
+    border: 1px solid rgba(245,179,82,0.4);
+    display: flex; align-items: center; justify-content: center;
+    color: var(--amber-glow);
+    flex-shrink: 0;
+  }
+  .user-name-big {
+    font-family: 'Fraunces', serif;
+    font-size: 19px;
+    color: var(--text-primary);
+    margin: 0;
+    letter-spacing: -0.01em;
+  }
+  .user-email {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--text-secondary);
+    margin: 3px 0 0 0;
+    letter-spacing: 0.02em;
+  }
+  .user-meta {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    color: var(--text-muted);
+    margin: 5px 0 0 0;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  /* Reminder toast — repositioned to sit above the wave companion */
+  .toast {
+    position: fixed;
+    bottom: 116px;       /* sits above the wave companion */
+    right: 24px;
+    width: 380px;
+    background: var(--bg-elev);
+    border: 1px solid var(--amber-mid);
+    border-radius: 12px;
+    padding: 18px 20px;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.5), 0 0 0 4px rgba(245,179,82,0.05);
+    animation: slideInRight .35s ease both;
+    z-index: 100;
+  }
+  /* Visual connector — little tail pointing down from toast toward wave */
+  .toast::after {
+    content: '';
+    position: absolute;
+    bottom: -7px;
+    right: 80px;
+    width: 12px;
+    height: 12px;
+    background: var(--bg-elev);
+    border-right: 1px solid var(--amber-mid);
+    border-bottom: 1px solid var(--amber-mid);
+    transform: rotate(45deg);
+  }
+  .toast.hidden { display: none; }
+  .toast .toast-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .toast .toast-icon {
+    width: 26px; height: 26px;
+    border-radius: 7px;
+    background: var(--amber-veil);
+    display: flex; align-items: center; justify-content: center;
+    color: var(--amber-glow);
+    font-size: 13px;
+  }
+  .toast .toast-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--amber-glow);
+    flex: 1;
+  }
+  .toast .toast-close { background: none; border: none; color: var(--text-muted); cursor: pointer; font-size: 18px; padding: 0; line-height: 1; }
+  .toast .toast-title { font-family: 'Fraunces', serif; font-size: 15px; color: var(--text-primary); margin: 0 0 6px 0; line-height: 1.35; }
+  .toast .toast-body { font-size: 12.5px; color: var(--text-secondary); margin: 0 0 12px 0; line-height: 1.55; }
+  .toast .toast-actions { display: flex; gap: 8px; }
+  .toast .toast-btn {
+    flex: 1;
+    padding: 8px 12px;
+    border-radius: 6px;
+    font-family: 'Inter', sans-serif;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all .15s;
+    border: 1px solid var(--bg-border);
+    background: transparent;
+    color: var(--text-secondary);
+  }
+  .toast .toast-btn:hover { color: var(--text-primary); border-color: var(--text-muted); }
+  .toast .toast-btn.primary {
+    background: var(--amber-bright);
+    color: #1a1208;
+    border-color: var(--amber-bright);
+  }
+  .toast .toast-btn.primary:hover { background: var(--amber-glow); }
+
+  /* Settings */
+  .settings-section { margin-bottom: 36px; }
+
+  /* Hides elements whose category has been disabled in Settings → Categories */
+  .cat-off { display: none !important; }
+
+  /* Reset-to-defaults button — neutral outline, amber on hover, refresh icon spins */
+  .btn-reset {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 14px;
+    background: transparent;
+    border: 1px solid var(--bg-border);
+    border-radius: 8px;
+    color: var(--text-secondary);
+    font-family: 'Inter', sans-serif;
+    font-size: 12px;
+    font-weight: 500;
+    letter-spacing: 0.005em;
+    cursor: pointer;
+    transition: color .18s, border-color .18s, background .18s, transform .08s;
+  }
+  .btn-reset:hover {
+    color: var(--amber-glow);
+    border-color: rgba(245,179,82,0.36);
+    background: rgba(245,179,82,0.06);
+  }
+  .btn-reset:active { transform: translateY(1px); }
+  .btn-reset .icon {
+    display: inline-flex;
+    transition: transform .55s cubic-bezier(.4,.2,.2,1);
+    color: currentColor;
+  }
+  .btn-reset:hover .icon { transform: rotate(-180deg); }
+
+  /* Categories editor */
+  .category-table {
+    background: var(--bg-surface);
+    border: 1px solid var(--bg-border-soft);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  .cat-row {
+    display: grid;
+    grid-template-columns: 130px 1fr 50px;
+    gap: 18px;
+    padding: 14px 18px;
+    align-items: center;
+    border-bottom: 1px solid var(--bg-border-soft);
+    transition: background .15s, opacity .25s;
+  }
+  .cat-row:last-child { border-bottom: none; }
+  .cat-row:hover { background: var(--bg-elev); }
+  .cat-row.cat-disabled { opacity: 0.45; }
+  .cat-info {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .cat-swatch {
+    width: 14px; height: 14px;
+    border-radius: 4px;
+    flex-shrink: 0;
+    box-shadow: 0 0 0 1px rgba(255,255,255,0.06);
+    transition: background .25s;
+  }
+  .cat-name {
+    font-size: 14px;
+    color: var(--text-primary);
+    font-weight: 500;
+  }
+  .cat-palette {
+    display: flex;
+    gap: 5px;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .ps {
+    width: 22px; height: 22px;
+    border-radius: 6px;
+    border: 1.5px solid rgba(255,255,255,0.08);
+    cursor: pointer;
+    padding: 0;
+    background-clip: padding-box;
+    transition: transform .15s, border-color .15s, box-shadow .15s;
+  }
+  .ps:hover {
+    transform: scale(1.12);
+    border-color: rgba(255,255,255,0.28);
+  }
+  .ps.selected {
+    border-color: var(--text-primary);
+    box-shadow: 0 0 0 2px rgba(255,255,255,0.12);
+  }
+  .ps.custom {
+    position: relative;
+    background: var(--bg-elev) !important;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text-muted);
+    font-size: 12px;
+    line-height: 1;
+    overflow: hidden;
+  }
+  .ps.custom input[type="color"] {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+    border: 0;
+    padding: 0;
+  }
+  .ps.custom .custom-dot {
+    width: 12px; height: 12px;
+    border-radius: 50%;
+    background: conic-gradient(from 0deg, #f87171, #fbbf24, #34d399, #22d3ee, #818cf8, #c084fc, #f87171);
+    pointer-events: none;
+  }
+  .settings-section h3 {
+    font-family: 'Fraunces', serif;
+    font-size: 19px; font-weight: 400;
+    margin: 0 0 4px 0;
+    letter-spacing: -0.01em;
+  }
+  .settings-section .section-desc {
+    font-family: 'Inter', sans-serif;
+    font-size: 13px;
+    color: var(--text-secondary);
+    margin: 0 0 18px 0;
+  }
+  .rule-table {
+    background: var(--bg-surface);
+    border: 1px solid var(--bg-border-soft);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  .rule-row {
+    display: grid;
+    grid-template-columns: 36px 1.5fr 1fr 1fr auto;
+    gap: 14px;
+    padding: 12px 16px;
+    align-items: center;
+    border-bottom: 1px solid var(--bg-border-soft);
+    transition: background .15s;
+  }
+  .rule-row:last-child { border-bottom: none; }
+  .rule-row:hover { background: var(--bg-elev); }
+  .rule-row.header {
+    background: var(--bg-elev);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+  }
+  .rule-row.header:hover { background: var(--bg-elev); }
+  .rule-row .rule-icon {
+    width: 28px; height: 28px;
+    border-radius: 7px;
+    display: flex; align-items: center; justify-content: center;
+    color: white;
+    font-family: 'Fraunces', serif;
+    font-size: 13px;
+    flex-shrink: 0;
+  }
+  .rule-row .rule-name { font-size: 13.5px; color: var(--text-primary); font-weight: 500; }
+  .rule-row .rule-name .domain { font-family: 'JetBrains Mono', monospace; font-size: 11px; color: var(--text-muted); margin-left: 6px; font-weight: 400; }
+  .rule-select {
+    padding: 6px 12px;
+    border-radius: 6px;
+    background: var(--bg-base);
+    border: 1px solid var(--bg-border);
+    color: var(--text-primary);
+    font-family: 'Inter', sans-serif;
+    font-size: 12px;
+    cursor: pointer;
+    appearance: none;
+    background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6' fill='none'%3E%3Cpath d='M1 1L5 5L9 1' stroke='%236a6a72' stroke-width='1.5'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 10px center;
+    padding-right: 28px;
+  }
+  .rule-select:hover { border-color: var(--text-muted); }
+  .rule-select.cat-study    { color: var(--study); }
+  .rule-select.cat-work     { color: var(--work); }
+  .rule-select.cat-play     { color: var(--play); }
+  .rule-select.cat-distract { color: var(--distract); }
+  .rule-select.cat-neutral  { color: var(--neutral); }
+  .rule-row .rule-delete {
+    background: none; border: none; color: var(--text-muted);
+    cursor: pointer; font-size: 16px; padding: 4px 8px;
+    border-radius: 4px;
+    transition: all .15s;
+  }
+  .rule-row .rule-delete:hover { color: var(--red); background: var(--red-veil); }
+
+  .toggle-row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 18px;
+    background: var(--bg-surface);
+    border: 1px solid var(--bg-border-soft);
+    border-radius: 10px;
+    margin-bottom: 8px;
+  }
+  .toggle-row:hover { border-color: var(--bg-border); }
+  .toggle-row .lbl-wrap { flex: 1; min-width: 0; padding-right: 16px; }
+  .toggle-row .lbl-title { font-size: 14px; color: var(--text-primary); margin: 0 0 2px 0; font-weight: 500; }
+  .toggle-row .lbl-sub { font-size: 12.5px; color: var(--text-secondary); margin: 0; line-height: 1.5; }
+  .switch {
+    position: relative;
+    width: 36px; height: 20px;
+    border-radius: 999px;
+    background: var(--amber-veil);
+    border: 1px solid var(--amber-mid);
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: all .2s;
+  }
+  .switch::after {
+    content: '';
+    position: absolute;
+    top: 2px; left: 18px;
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    background: var(--amber-glow);
+    transition: all .2s;
+  }
+  .switch.off { background: var(--bg-elev); border-color: var(--bg-border); }
+  .switch.off::after { left: 2px; background: var(--text-muted); }
+
+  /* Modal */
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(5, 5, 8, 0.72);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    z-index: 200;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    animation: fadeIn .2s ease both;
+  }
+  .modal-backdrop.hidden { display: none; }
+  .modal {
+    width: 100%;
+    max-width: 520px;
+    max-height: 90vh;
+    overflow-y: auto;
+    background: var(--bg-elev);
+    border: 1px solid var(--bg-border);
+    border-radius: 16px;
+    padding: 28px 30px;
+    box-shadow: 0 30px 80px rgba(0,0,0,0.6), 0 0 0 6px rgba(245,179,82,0.04);
+    animation: slideUp .3s ease both;
+  }
+  .modal .modal-head {
+    display: flex; align-items: start; justify-content: space-between;
+    gap: 16px; margin-bottom: 6px;
+  }
+  .modal .modal-title {
+    font-family: 'Fraunces', serif;
+    font-size: 22px;
+    font-weight: 400;
+    margin: 0;
+    letter-spacing: -0.01em;
+  }
+  .modal .modal-sub {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--text-muted);
+    margin: 0 0 22px 0;
+    letter-spacing: 0.04em;
+  }
+  .modal .modal-close {
+    background: none; border: none;
+    color: var(--text-muted);
+    cursor: pointer;
+    font-size: 22px;
+    line-height: 1;
+    padding: 4px 8px;
+    border-radius: 6px;
+    transition: all .15s;
+  }
+  .modal .modal-close:hover { color: var(--text-primary); background: var(--bg-surface); }
+
+  .field { margin-bottom: 18px; }
+  .field-label {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase;
+    color: var(--text-muted);
+    display: block;
+    margin-bottom: 8px;
+  }
+  .field-label .req { color: var(--amber-glow); margin-left: 4px; }
+  .field-input,
+  .field-textarea,
+  .field-select {
+    width: 100%;
+    background: var(--bg-base);
+    border: 1px solid var(--bg-border);
+    color: var(--text-primary);
+    padding: 11px 14px;
+    border-radius: 8px;
+    font-family: 'Inter', sans-serif;
+    font-size: 14px;
+    outline: none;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  .field-input:focus,
+  .field-textarea:focus,
+  .field-select:focus {
+    border-color: var(--amber-mid);
+    box-shadow: 0 0 0 3px rgba(245,179,82,0.08);
+  }
+  .field-textarea { resize: vertical; min-height: 70px; line-height: 1.5; }
+  .field-select {
+    appearance: none;
+    background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6' fill='none'%3E%3Cpath d='M1 1L5 5L9 1' stroke='%23a8a8b0' stroke-width='1.5'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 14px center;
+    padding-right: 36px;
+    cursor: pointer;
+  }
+  .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .field-help {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-top: 6px;
+    line-height: 1.5;
+  }
+
+  /* Category pills inside modal */
+  .cat-picker { display: flex; flex-wrap: wrap; gap: 8px; }
+  .cat-pill {
+    padding: 7px 14px;
+    border-radius: 999px;
+    border: 1px solid var(--bg-border);
+    background: transparent;
+    color: var(--text-secondary);
+    font-family: 'Inter', sans-serif;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all .15s;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .cat-pill .swatch { width: 7px; height: 7px; border-radius: 50%; }
+  .cat-pill:hover { color: var(--text-primary); border-color: var(--text-muted); }
+  .cat-pill.cat-study.selected   { color: var(--study);    border-color: var(--study);    background: var(--study-veil); }
+  .cat-pill.cat-work.selected    { color: var(--work);     border-color: var(--work);     background: var(--work-veil); }
+  .cat-pill.cat-play.selected    { color: var(--play);     border-color: var(--play);     background: var(--play-veil); }
+  .cat-pill.cat-distract.selected{ color: var(--distract); border-color: var(--distract); background: var(--distract-veil); }
+
+  .modal-actions {
+    display: flex; gap: 10px; justify-content: flex-end;
+    margin-top: 24px;
+    padding-top: 20px;
+    border-top: 1px solid var(--bg-border-soft);
+  }
+
+  /* Footer */
+  footer {
+    border-top: 1px solid var(--bg-border-soft);
+    padding: 28px 32px;
+    text-align: center;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--text-muted);
+    margin-top: 60px;
+  }
+
+  /* Demo bar */
+  .demo-bar {
+    background: linear-gradient(90deg, rgba(245,179,82,0.06), rgba(129,140,248,0.04));
+    border-bottom: 1px solid var(--bg-border-soft);
+    padding: 9px 32px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10.5px;
+    letter-spacing: 0.06em;
+    color: var(--amber-glow);
+    text-align: center;
+  }
+
+  /* Mobile */
+  @media (max-width: 720px) {
+    .now-panel { grid-template-columns: 1fr; }
+    .stats-row { grid-template-columns: 1fr; }
+    .agents-grid { grid-template-columns: 1fr; }
+    .two-col { grid-template-columns: 1fr; }
+    nav.top { padding: 12px 16px; }
+    nav.top .right .live-pill { display: none; }
+    .container { padding: 24px 16px 60px; }
+    .hero h2 { font-size: 28px; }
+    .now-panel .now-stats { gap: 20px; }
+    .timeline::before { left: 48px; }
+    .rule-row { grid-template-columns: 36px 1fr 100px auto; gap: 10px; }
+    .rule-row .rule-class-col { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="demo-bar">
+  DEMO PROTOTYPE · activity tracking is simulated for preview · real integrations coming in v1
+</div>
+
+<nav class="top">
+  <div class="brand-wrap" onclick="show('today')" role="button" tabindex="0" title="Go to Today">
+    <div class="brand-mark" aria-label="FocusOS logo">
+      <svg width="26" height="20" viewBox="0 0 32 24" fill="none" aria-hidden="true">
+        <path d="M 1 5 Q 5 1, 9 5 T 17 5 T 25 5 T 31 5"
+              stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/>
+        <path d="M 1 12 Q 5 8, 9 12 T 17 12 T 25 12 T 31 12"
+              stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none" opacity="0.7"/>
+        <path d="M 1 19 Q 5 15, 9 19 T 17 19 T 25 19 T 31 19"
+              stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none" opacity="0.4"/>
+      </svg>
+    </div>
+    <div class="brand">FocusOS</div>
+  </div>
+  <ul>
+    <li><a id="nav-today" class="active" onclick="show('today')">Today</a></li>
+    <li><a id="nav-goals" onclick="show('goals')">Goals</a></li>
+    <li><a id="nav-agents" onclick="show('agents')">Agents</a></li>
+    <li><a id="nav-insights" onclick="show('insights')">Insights</a></li>
+  </ul>
+  <div class="right">
+    <div class="live-pill" id="tracking-pill" onclick="cycleWaveMode()" title="Click to switch focus mode">
+      <span class="dot"></span>
+      <span class="pill-text">Tracking</span>
+      <span class="pill-mode" id="pill-mode">Work</span>
+      <button class="pause-btn" id="pause-btn" onclick="event.stopPropagation(); toggleTracking();" title="Pause tracking" aria-label="Pause tracking">
+        <svg class="ico-pause" width="10" height="10" viewBox="0 0 10 10" fill="none">
+          <rect x="2" y="1.5" width="2" height="7" rx="0.6" fill="currentColor"/>
+          <rect x="6" y="1.5" width="2" height="7" rx="0.6" fill="currentColor"/>
+        </svg>
+        <svg class="ico-play" width="10" height="10" viewBox="0 0 10 10" fill="none" style="display: none;">
+          <path d="M2.5 1.5 L8.2 5 L2.5 8.5 Z" fill="currentColor"/>
+        </svg>
+      </button>
+    </div>
+    <button id="nav-settings" class="gear" onclick="show('settings')" title="Settings">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    </button>
+    <div class="user-block" onclick="openUserModal()" role="button" tabindex="0" title="Account">
+      <div class="user-icon" aria-hidden="true">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="9" r="3.5"/>
+          <path d="M 5 20 C 5 16.5, 8 14.5, 12 14.5 C 16 14.5, 19 16.5, 19 20"/>
+        </svg>
+      </div>
+      <span class="user-name">XQi</span>
+    </div>
+  </div>
+</nav>
+
+<!-- ============================================================
+     TODAY
+============================================================ -->
+<main id="page-today" class="page active">
+  <div class="container">
+
+    <div class="hero">
+      <h2>Good afternoon, <span class="accent">XQi</span>.</h2>
+      <p id="hero-clock">FRIDAY · MAY 1 · 14:32</p>
+    </div>
+
+    <!-- Now tracking -->
+    <div class="now-panel">
+      <div class="now-app">
+        <div class="app-icon ic-figma">F</div>
+        <div class="now-meta">
+          <div class="now-label"><span class="dot"></span> Now tracking</div>
+          <h3 class="now-title">Figma · Pricing model — frame 4</h3>
+          <p class="now-sub">Started <span id="now-elapsed">17 min</span> ago · classified as <span class="work">WORK</span></p>
+        </div>
+      </div>
+      <div class="now-stats">
+        <div>
+          <p class="now-stat-label">Focus today</p>
+          <p class="now-stat-value focus">3h 42m</p>
+        </div>
+        <div>
+          <p class="now-stat-label">Distracted</p>
+          <p class="now-stat-value distract">47m</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Stats row -->
+    <div class="stats-row">
+      <div class="card donut-card">
+        <svg width="120" height="120" viewBox="0 0 120 120">
+          <!-- Three-arc donut: focus 73%, distract 20%, neutral 7% -->
+          <!-- circumference of r=44 = 276.5 -->
+          <circle cx="60" cy="60" r="44" fill="none" stroke="var(--bg-border-soft)" stroke-width="14"/>
+          <!-- Focus 73%: 201.8 dash -->
+          <circle cx="60" cy="60" r="44" fill="none" stroke="var(--emerald)" stroke-width="14"
+            stroke-dasharray="201.8 74.7" transform="rotate(-90 60 60)" stroke-linecap="butt"/>
+          <!-- Distract 20%: 55.3 dash, offset -201.8 -->
+          <circle data-cat="distract" cx="60" cy="60" r="44" fill="none" stroke="var(--distract)" stroke-width="14"
+            stroke-dasharray="55.3 221.2" stroke-dashoffset="-201.8" transform="rotate(-90 60 60)" stroke-linecap="butt"/>
+          <!-- Neutral 7%: 19.4 dash, offset -257.1 -->
+          <circle data-cat="neutral" cx="60" cy="60" r="44" fill="none" stroke="var(--neutral)" stroke-width="14"
+            stroke-dasharray="19.4 257.1" stroke-dashoffset="-257.1" transform="rotate(-90 60 60)" stroke-linecap="butt"/>
+          <text x="60" y="58" text-anchor="middle" font-family="Fraunces" font-size="28" fill="var(--text-primary)" font-weight="400">73</text>
+          <text x="60" y="74" text-anchor="middle" font-family="JetBrains Mono" font-size="9" fill="var(--text-muted)" letter-spacing="1">FOCUS %</text>
+        </svg>
+        <div class="donut-legend">
+
+          <!-- Top-level day summary: focus / distract / neutral -->
+          <p class="day-summary">
+            <span class="seg-pct"><span class="dot" style="background: var(--emerald);"></span><span class="num">73%</span> focus</span>
+            <span class="seg-pct" data-cat="distract"><span class="dot" style="background: var(--distract);"></span><span class="num">20%</span> distract</span>
+            <span class="seg-pct" data-cat="neutral"><span class="dot" style="background: var(--neutral);"></span><span class="num">7%</span> neutral</span>
+          </p>
+
+          <p class="stat-label" style="margin: 14px 0 10px 0;">Focus by category · 3h 56m</p>
+
+          <!-- Stacked colored line: Study | Work | Play (proportions of focus time) -->
+          <div class="cat-strip" aria-label="Focus time category breakdown">
+            <span class="cat-seg cat-study" data-cat="study" style="flex: 72;" title="Study · 1h 12m"></span>
+            <span class="cat-seg cat-work"  data-cat="work"  style="flex: 164;" title="Work · 2h 44m"></span>
+            <span class="cat-seg cat-play"  data-cat="play"  style="flex: 36;" title="Play · 36m"></span>
+          </div>
+
+          <div class="cat-legend">
+            <div class="cat-item" data-cat="study"><span class="dot" style="background: var(--study);"></span> Study <span class="t">1h 12m</span></div>
+            <div class="cat-item" data-cat="work"><span class="dot" style="background: var(--work);"></span> Work <span class="t">2h 44m</span></div>
+            <div class="cat-item" data-cat="play"><span class="dot" style="background: var(--play);"></span> Play <span class="t">36m</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <p class="stat-label">Goal progress</p>
+        <p class="stat-value accent">68<span class="unit">%</span></p>
+        <p class="font-mono" style="font-size: 11px; color: var(--text-muted); margin-top: 6px;">Ship pricing model · 2 days left</p>
+      </div>
+      <div class="card streak-card">
+        <p class="stat-label">Streak</p>
+        <p class="stat-value">7<span class="unit">days</span></p>
+        <p class="streak-trend">▲ longest yet</p>
+
+        <!-- Mini bar history of last 6 weeks -->
+        <div class="streak-bars" aria-label="Recent streak history">
+          <div class="bar-col" title="Mar 21 · 3 days"><span class="bar" style="height: 30%;"></span><span class="bar-lbl">3</span></div>
+          <div class="bar-col" title="Mar 28 · 5 days"><span class="bar" style="height: 50%;"></span><span class="bar-lbl">5</span></div>
+          <div class="bar-col" title="Apr 4 · 2 days"><span class="bar" style="height: 20%;"></span><span class="bar-lbl">2</span></div>
+          <div class="bar-col" title="Apr 11 · 4 days"><span class="bar" style="height: 40%;"></span><span class="bar-lbl">4</span></div>
+          <div class="bar-col" title="Apr 18 · 5 days"><span class="bar" style="height: 50%;"></span><span class="bar-lbl">5</span></div>
+          <div class="bar-col current" title="May 1 · 7 days (current)"><span class="bar" style="height: 70%;"></span><span class="bar-lbl">7</span></div>
+        </div>
+        <div class="streak-cmp">
+          <span>Prev best: <span class="num">5d</span> · Mar 28</span>
+          <span class="streak-delta">+2 days</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Filter bar -->
+    <div class="filter-bar">
+      <span class="filter-label">Filter</span>
+      <button class="chip active" data-filter="all" onclick="filterTimeline('all', this)">All</button>
+      <button class="chip f-study" data-filter="study" onclick="filterTimeline('study', this)"><span class="swatch" style="background: var(--study);"></span> Study</button>
+      <button class="chip f-work" data-filter="work" onclick="filterTimeline('work', this)"><span class="swatch" style="background: var(--work);"></span> Work</button>
+      <button class="chip f-play" data-filter="play" onclick="filterTimeline('play', this)"><span class="swatch" style="background: var(--play);"></span> Play</button>
+      <button class="chip f-distract" data-filter="distract" onclick="filterTimeline('distract', this)"><span class="swatch" style="background: var(--distract);"></span> Distract</button>
+      <button class="chip f-neutral" data-filter="neutral" onclick="filterTimeline('neutral', this)"><span class="swatch" style="background: var(--neutral);"></span> Neutral</button>
+      <span class="filter-tally" id="filter-tally">5h 21m total</span>
+    </div>
+
+    <!-- Activity timeline -->
+    <section>
+      <div class="section-head">
+        <h3>Today's activity <span class="head-sub">auto-detected · 10 entries</span></h3>
+        <button class="head-action" onclick="alert('In v1 this opens the full timeline view.')">View full timeline →</button>
+      </div>
+
+      <div class="timeline" id="timeline">
+
+        <div class="activity-item" data-cat="work">
+          <span class="activity-time">14:32</span>
+          <div class="activity-card cat-work">
+            <div class="activity-icon ic-figma">F</div>
+            <div style="flex: 1; min-width: 0;">
+              <div class="activity-name">Figma — Pricing model</div>
+              <div class="activity-detail">Frame 4 · still active</div>
+            </div>
+            <span class="activity-tag cat-work">WORK</span>
+          </div>
+          <span class="activity-duration">17m</span>
+        </div>
+
+        <div class="activity-item" data-cat="work">
+          <span class="activity-time">14:08</span>
+          <div class="activity-card cat-work">
+            <div class="activity-icon ic-claude">C</div>
+            <div style="flex: 1; min-width: 0;">
+              <div class="activity-name">Claude — Pricing strategy chat</div>
+              <div class="activity-detail">10 messages · related to current goal</div>
+            </div>
+            <span class="activity-tag cat-work">WORK</span>
+          </div>
+          <span class="activity-duration">22m</span>
+        </div>
+
+        <div class="activity-item" data-cat="distract">
+          <span class="activity-time">13:54</span>
+          <div class="activity-card cat-distract">
+            <div class="activity-icon ic-twitter">𝕏</div>
+            <div style="flex: 1; min-width: 0;">
+              <div class="activity-name">Twitter / X</div>
+              <div class="activity-detail">Home feed · off-goal</div>
+            </div>
+            <span class="activity-tag cat-distract">DISTRACT</span>
+          </div>
+          <span class="activity-duration">14m</span>
+        </div>
+
+        <div class="activity-item" data-cat="study">
+          <span class="activity-time">13:30</span>
+          <div class="activity-card cat-study">
+            <div class="activity-icon ic-coursera">C</div>
+            <div style="flex: 1; min-width: 0;">
+              <div class="activity-name">Coursera — Behavioral economics</div>
+              <div class="activity-detail">Module 4 · video lecture</div>
+            </div>
+            <span class="activity-tag cat-study">STUDY</span>
+          </div>
+          <span class="activity-duration">24m</span>
+        </div>
+
+        <div class="activity-item" data-cat="work">
+          <span class="activity-time">13:00</span>
+          <div class="activity-card cat-work">
+            <div class="activity-icon ic-notion">N</div>
+            <div style="flex: 1; min-width: 0;">
+              <div class="activity-name">Notion — Q2 pricing doc</div>
+              <div class="activity-detail">Editing · related to current goal</div>
+            </div>
+            <span class="activity-tag cat-work">WORK</span>
+          </div>
+          <span class="activity-duration">28m</span>
+        </div>
+
+        <div class="activity-item" data-cat="neutral">
+          <span class="activity-time">12:45</span>
+          <div class="activity-card cat-neutral">
+            <div class="activity-icon ic-gmail">G</div>
+            <div style="flex: 1; min-width: 0;">
+              <div class="activity-name">Gmail</div>
+              <div class="activity-detail">Inbox sweep · 8 emails</div>
+            </div>
+            <span class="activity-tag cat-neutral">NEUTRAL</span>
+          </div>
+          <span class="activity-duration">12m</span>
+        </div>
+
+        <div class="activity-item" data-cat="play">
+          <span class="activity-time">12:12</span>
+          <div class="activity-card cat-play">
+            <div class="activity-icon ic-spotify">♪</div>
+            <div style="flex: 1; min-width: 0;">
+              <div class="activity-name">Spotify — Lunch playlist</div>
+              <div class="activity-detail">Background music while away</div>
+            </div>
+            <span class="activity-tag cat-play">PLAY</span>
+          </div>
+          <span class="activity-duration">36m</span>
+        </div>
+
+        <div class="activity-item" data-cat="work">
+          <span class="activity-time">10:58</span>
+          <div class="activity-card cat-work">
+            <div class="activity-icon ic-vscode">V</div>
+            <div style="flex: 1; min-width: 0;">
+              <div class="activity-name">VS Code — focusos repo</div>
+              <div class="activity-detail">page.tsx, dashboard.tsx</div>
+            </div>
+            <span class="activity-tag cat-work">WORK</span>
+          </div>
+          <span class="activity-duration">1h 14m</span>
+        </div>
+
+        <div class="activity-item" data-cat="distract">
+          <span class="activity-time">10:42</span>
+          <div class="activity-card cat-distract">
+            <div class="activity-icon ic-youtube">▶</div>
+            <div style="flex: 1; min-width: 0;">
+              <div class="activity-name">YouTube — random feed</div>
+              <div class="activity-detail">Drift after morning standup</div>
+            </div>
+            <span class="activity-tag cat-distract">DISTRACT</span>
+          </div>
+          <span class="activity-duration">16m</span>
+        </div>
+
+        <div class="activity-item" data-cat="study">
+          <span class="activity-time">9:54</span>
+          <div class="activity-card cat-study">
+            <div class="activity-icon ic-kindle">K</div>
+            <div style="flex: 1; min-width: 0;">
+              <div class="activity-name">Kindle — Thinking in Systems</div>
+              <div class="activity-detail">Ch. 3 · 28 pages</div>
+            </div>
+            <span class="activity-tag cat-study">STUDY</span>
+          </div>
+          <span class="activity-duration">48m</span>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- Latest insights -->
+    <section>
+      <div class="section-head">
+        <h3>Insights from today</h3>
+        <button class="head-action" onclick="show('insights')">View all →</button>
+      </div>
+
+      <div class="insight pattern unseen">
+        <span class="unread-dot"></span>
+        <div class="icon-wrap">◇</div>
+        <div class="header">
+          <span class="type">Pattern</span>
+          <span class="when">2h ago</span>
+        </div>
+        <h4 class="title">Twitter drift correlates with stalled goal progress.</h4>
+        <p class="body">Days you spent &gt; 10 min on Twitter, your "Ship pricing model" goal advanced 0.4× as much. Strongest signal in your data this week.</p>
+        <div class="actions">
+          <button class="action-btn primary">→ Block Twitter during work blocks</button>
+          <button class="action-btn">Snooze</button>
+        </div>
+      </div>
+
+      <div class="insight nudge">
+        <div class="icon-wrap">◐</div>
+        <div class="header">
+          <span class="type">Nudge</span>
+          <span class="when">5h ago</span>
+        </div>
+        <h4 class="title">3.4 hours of screen time without a break.</h4>
+        <p class="body">Camera detected continuous desk presence since 11:08am. You're 1h 54m past the 90-min quality threshold.</p>
+      </div>
+    </section>
+
+  </div>
+</main>
+
+<!-- ============================================================
+     GOALS
+============================================================ -->
+<main id="page-goals" class="page">
+  <div class="container">
+
+    <div class="section-head" style="margin-bottom: 24px;">
+      <div>
+        <h3 style="font-size: 28px;">Goals</h3>
+        <p class="font-mono" style="font-size: 12px; color: var(--text-muted); margin: 4px 0 0 0;">Set what matters. Goal Analyst Agent tracks progress automatically based on your activity.</p>
+      </div>
+      <button class="btn-primary" onclick="openNewGoalModal()">+ New goal</button>
+    </div>
+
+    <div class="two-col">
+      <div>
+        <p class="label-mono" style="margin: 0 0 14px 0;">Short-term · this week</p>
+
+        <div class="goal-card level-track">
+          <div class="head">
+            <div class="title-wrap">
+              <div class="title-block">
+                <p class="title">Ship pricing model v2</p>
+                <p class="sub">Tracked via WORK time on Figma + Notion + Claude</p>
+              </div>
+            </div>
+            <span class="pct">68%</span>
+          </div>
+          <div class="progress"><div class="progress-fill" style="width: 68%;"></div></div>
+          <div class="meta">
+            <span>Due Friday May 8</span>
+            <span class="dot">·</span>
+            <span style="color: var(--emerald);">on track</span>
+            <span class="dot">·</span>
+            <span>4h 12m logged</span>
+          </div>
+        </div>
+
+        <div class="goal-card level-over">
+          <div class="head">
+            <div class="title-wrap">
+              <div class="title-block">
+                <p class="title">Less than 30 min on social this week</p>
+                <p class="sub">Tracked via DISTRACT time on Twitter, Reddit</p>
+              </div>
+              <span class="achievement-badge over"><span class="ic">⚠</span> Over cap</span>
+            </div>
+            <span class="pct">112%</span>
+          </div>
+          <div class="progress"><div class="progress-fill" style="width: 100%;"></div></div>
+          <div class="meta">
+            <span>34 min used / 30 min cap</span>
+            <span class="dot">·</span>
+            <span style="color: var(--red);">over budget</span>
+          </div>
+        </div>
+
+        <div class="goal-card level-strong">
+          <div class="head">
+            <div class="title-wrap">
+              <div class="title-block">
+                <p class="title">2 deep work blocks per day, M–F</p>
+                <p class="sub">Tracked via 30+ min uninterrupted WORK sessions</p>
+              </div>
+              <span class="achievement-badge strong"><span class="ic">▲</span> Almost there</span>
+            </div>
+            <span class="pct">80%</span>
+          </div>
+          <div class="progress"><div class="progress-fill" style="width: 80%;"></div></div>
+          <div class="meta">
+            <span>8/10 blocks done</span>
+            <span class="dot">·</span>
+            <span>2 days left</span>
+          </div>
+        </div>
+      </div>
+
+      <div>
+        <p class="label-mono" style="margin: 0 0 14px 0;">Long-term · this quarter</p>
+
+        <div class="goal-card level-track">
+          <div class="head">
+            <div class="title-wrap">
+              <div class="title-block">
+                <p class="title">Launch FocusOS v1</p>
+                <p class="sub">Tracked via WORK time in VS Code + commits</p>
+              </div>
+            </div>
+            <span class="pct">42%</span>
+          </div>
+          <div class="progress"><div class="progress-fill" style="width: 42%;"></div></div>
+          <div class="meta">
+            <span>End of June</span>
+            <span class="dot">·</span>
+            <span style="color: var(--emerald);">on track</span>
+          </div>
+        </div>
+
+        <div class="goal-card level-slip">
+          <div class="head">
+            <div class="title-wrap">
+              <div class="title-block">
+                <p class="title">Finish behavioral economics course</p>
+                <p class="sub">Tracked via STUDY time on Coursera</p>
+              </div>
+              <span class="achievement-badge slip"><span class="ic">◐</span> Slipping</span>
+            </div>
+            <span class="pct">55%</span>
+          </div>
+          <div class="progress"><div class="progress-fill" style="width: 55%;"></div></div>
+          <div class="meta">
+            <span>4/8 modules done</span>
+            <span class="dot">·</span>
+            <span>6 weeks remaining</span>
+          </div>
+        </div>
+
+        <div class="goal-card level-complete">
+          <div class="head">
+            <div class="title-wrap">
+              <div class="title-block">
+                <p class="title">Read 30 min daily</p>
+                <p class="sub">Tracked via STUDY time on Kindle + Readwise</p>
+              </div>
+              <span class="achievement-badge complete"><span class="ic">★</span> Complete</span>
+            </div>
+            <span class="pct complete">100%</span>
+          </div>
+          <div class="progress"><div class="progress-fill complete" style="width: 100%;"></div></div>
+          <div class="meta">
+            <span style="color: var(--emerald);">28 day streak</span>
+            <span class="dot">·</span>
+            <span>habit locked in</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</main>
+
+<!-- ============================================================
+     AGENTS — replaces Tools
+============================================================ -->
+<main id="page-agents" class="page">
+  <div class="container">
+
+    <div class="section-head" style="margin-bottom: 28px;">
+      <div>
+        <h3 style="font-size: 28px;">AI Agents</h3>
+        <p class="font-mono" style="font-size: 12px; color: var(--text-muted); margin: 4px 0 0 0;">Each agent is a focus capability with AI built in. Toggle on what you want; FocusOS coordinates the rest.</p>
+      </div>
+    </div>
+
+    <!-- Tracking agents -->
+    <p class="label-mono" style="margin: 0 0 14px 0;">Tracking · gather your activity</p>
+    <div class="agents-grid" style="margin-bottom: 32px;">
+
+      <div class="agent-card tracking">
+        <div class="head">
+          <div class="icon-wrap">◉</div>
+          <div class="agent-info">
+            <p class="agent-type">Tracking</p>
+            <h4 class="agent-name">Browser Tracking Agent</h4>
+          </div>
+          <div class="toggle"></div>
+        </div>
+        <p class="agent-desc">Watches your browser tabs and websites. Auto-categorizes domains as Study, Work, Play, or Distract using your settings.</p>
+        <div class="agent-status"><span class="live-dot"></span><span class="live-text">Live</span> · 47 sites tracked today</div>
+      </div>
+
+      <div class="agent-card tracking">
+        <div class="head">
+          <div class="icon-wrap">▣</div>
+          <div class="agent-info">
+            <p class="agent-type">Tracking</p>
+            <h4 class="agent-name">Local Apps Tracking Agent</h4>
+          </div>
+          <div class="toggle"></div>
+        </div>
+        <p class="agent-desc">Monitors which native apps you're focused on (Figma, VS Code, Spotify, etc). Reads window titles, never content.</p>
+        <div class="agent-status"><span class="live-dot"></span><span class="live-text">Live</span> · 12 apps tracked today</div>
+      </div>
+
+      <div class="agent-card tracking">
+        <div class="head">
+          <div class="icon-wrap">◎</div>
+          <div class="agent-info">
+            <p class="agent-type">Tracking</p>
+            <h4 class="agent-name">Camera Presence Agent</h4>
+          </div>
+          <div class="toggle"></div>
+        </div>
+        <p class="agent-desc">Detects whether you're at the desk and gauges fatigue from posture. Frames analyzed locally; no recording, no faces stored.</p>
+        <div class="agent-status"><span class="live-dot"></span><span class="live-text">Live</span> · 4h 12m presence today</div>
+      </div>
+
+      <div class="agent-card tracking">
+        <div class="head">
+          <div class="icon-wrap">
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+              <rect x="3.5" y="1.5" width="9" height="13" rx="1.6" stroke="currentColor" stroke-width="1.4"/>
+              <line x1="6.7" y1="12" x2="9.3" y2="12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+              <line x1="6" y1="3.4" x2="10" y2="3.4" stroke="currentColor" stroke-width="0.8" stroke-linecap="round" opacity="0.5"/>
+            </svg>
+          </div>
+          <div class="agent-info">
+            <p class="agent-type">Tracking</p>
+            <h4 class="agent-name">Phone Connector Agent</h4>
+          </div>
+          <div class="toggle"></div>
+        </div>
+        <p class="agent-desc">Pair your iOS or Android phone via QR code. Brings phone app usage, screen pickups, and notification noise into your unified focus picture — desk and pocket counted together.</p>
+        <div class="agent-status"><span class="live-dot"></span><span class="live-text">Live</span> · iPhone paired · 47 pickups today</div>
+      </div>
+
+      <div class="agent-card tracking">
+        <div class="head">
+          <div class="icon-wrap">
+            <svg width="16" height="14" viewBox="0 0 24 22" fill="none">
+              <path d="M 20.84 3.61 a 5.5 5.5 0 0 0 -7.78 0 L 12 4.67 l -1.06 -1.06 a 5.5 5.5 0 0 0 -7.78 7.78 l 1.06 1.06 L 12 20.23 l 7.78 -7.78 1.06 -1.06 a 5.5 5.5 0 0 0 0 -7.78 z"
+                    stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+              <path d="M 4 12 L 8 12 L 10 9 L 12 15 L 14 11 L 16 12 L 20 12"
+                    stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" fill="none" opacity="0.85"/>
+            </svg>
+          </div>
+          <div class="agent-info">
+            <p class="agent-type">Tracking</p>
+            <h4 class="agent-name">iPhone Health Agent</h4>
+          </div>
+          <div class="toggle"></div>
+        </div>
+        <p class="agent-desc">Reads sleep, steps, heart rate, mindful minutes, and mood entries from Apple Health. Correlates wellbeing signals with focus performance so you can see how rest and movement shape your output.</p>
+        <div class="agent-status"><span class="live-dot"></span><span class="live-text">Live</span> · Sleep · Steps · HR synced 4 min ago</div>
+      </div>
+
+      <div class="agent-card tracking disabled">
+        <div class="head">
+          <div class="icon-wrap">▦</div>
+          <div class="agent-info">
+            <p class="agent-type">Tracking</p>
+            <h4 class="agent-name">Calendar Agent</h4>
+          </div>
+          <div class="toggle"></div>
+        </div>
+        <p class="agent-desc">Reads your calendar to know meeting time vs. focus time. Pauses tracking during meetings and quiets reminders.</p>
+        <div class="agent-status"><span class="live-dot"></span><span class="live-text">Off</span> · connect Google or Outlook to enable</div>
+      </div>
+    </div>
+
+    <!-- Analysis agents -->
+    <p class="label-mono" style="margin: 0 0 14px 0;">Analysis · turn activity into signal</p>
+    <div class="agents-grid" style="margin-bottom: 32px;">
+
+      <div class="agent-card analysis">
+        <div class="head">
+          <div class="icon-wrap">⊙</div>
+          <div class="agent-info">
+            <p class="agent-type">Analysis</p>
+            <h4 class="agent-name">Smart Categorizer</h4>
+          </div>
+          <div class="toggle"></div>
+        </div>
+        <p class="agent-desc">Classifies every activity as Study, Work, Play, Distract, or Neutral. Learns your context — YouTube tutorial ≠ YouTube doomscroll.</p>
+        <div class="agent-status"><span class="live-dot"></span><span class="live-text">Live</span> · 96% confidence today</div>
+      </div>
+
+      <div class="agent-card analysis">
+        <div class="head">
+          <div class="icon-wrap">◇</div>
+          <div class="agent-info">
+            <p class="agent-type">Analysis</p>
+            <h4 class="agent-name">Pattern Detector</h4>
+          </div>
+          <div class="toggle"></div>
+        </div>
+        <p class="agent-desc">Finds recurring behaviors over time — your best focus windows, your drift triggers, what supports vs. derails you.</p>
+        <div class="agent-status"><span class="live-dot"></span><span class="live-text">Live</span> · 12 patterns surfaced this week</div>
+      </div>
+
+      <div class="agent-card analysis">
+        <div class="head">
+          <div class="icon-wrap">◈</div>
+          <div class="agent-info">
+            <p class="agent-type">Analysis</p>
+            <h4 class="agent-name">Goal Analyst Agent</h4>
+          </div>
+          <div class="toggle"></div>
+        </div>
+        <p class="agent-desc">Translates activity into goal progress. Knows that 2h on Figma + Notion + Claude = +18% on "Ship pricing model".</p>
+        <div class="agent-status"><span class="live-dot"></span><span class="live-text">Live</span> · 5 goals tracked</div>
+      </div>
+
+      <div class="agent-card analysis">
+        <div class="head">
+          <div class="icon-wrap">⊞</div>
+          <div class="agent-info">
+            <p class="agent-type">Analysis</p>
+            <h4 class="agent-name">Daily Brief Agent</h4>
+          </div>
+          <div class="toggle"></div>
+        </div>
+        <p class="agent-desc">Generates a 90-second morning brief and end-of-day recap. What worked yesterday, what to protect today, what to watch.</p>
+        <div class="agent-status"><span class="live-dot"></span><span class="live-text">Live</span> · today's brief sent at 8:00</div>
+      </div>
+    </div>
+
+    <!-- Action agents -->
+    <p class="label-mono" style="margin: 0 0 14px 0;">Action · do something about it</p>
+    <div class="agents-grid">
+
+      <div class="agent-card action">
+        <div class="head">
+          <div class="icon-wrap">◐</div>
+          <div class="agent-info">
+            <p class="agent-type">Action</p>
+            <h4 class="agent-name">Notification Agent</h4>
+          </div>
+          <div class="toggle"></div>
+        </div>
+        <p class="agent-desc">Surfaces gentle nudges when you drift, when a goal slips, or when you've been heads-down too long without a break.</p>
+        <div class="agent-status"><span class="live-dot"></span><span class="live-text">Live</span> · 3 nudges sent today</div>
+      </div>
+
+      <div class="agent-card action">
+        <div class="head">
+          <div class="icon-wrap">▒</div>
+          <div class="agent-info">
+            <p class="agent-type">Action</p>
+            <h4 class="agent-name">Auto-Block Agent</h4>
+          </div>
+          <div class="toggle"></div>
+        </div>
+        <p class="agent-desc">Blocks distraction sites and apps during scheduled focus blocks. Smart override — one click to unblock if it's actually needed.</p>
+        <div class="agent-status"><span class="live-dot"></span><span class="live-text">Live</span> · Twitter, Reddit blocked 9–11am</div>
+      </div>
+
+      <div class="agent-card action disabled">
+        <div class="head">
+          <div class="icon-wrap">⊘</div>
+          <div class="agent-info">
+            <p class="agent-type">Action</p>
+            <h4 class="agent-name">Break Coach Agent</h4>
+          </div>
+          <div class="toggle"></div>
+        </div>
+        <p class="agent-desc">Suggests breaks tuned to your fatigue signal. 90-min walk reminder, eye-strain pause, hydration nudge.</p>
+        <div class="agent-status"><span class="live-dot"></span><span class="live-text">Off</span> · enable Camera Presence first</div>
+      </div>
+
+      <div class="agent-card action">
+        <div class="head">
+          <div class="icon-wrap">⟳</div>
+          <div class="agent-info">
+            <p class="agent-type">Action</p>
+            <h4 class="agent-name">Weekly Review Agent</h4>
+          </div>
+          <div class="toggle"></div>
+        </div>
+        <p class="agent-desc">Generates a Friday wrap-up: total study/work/play time, goal progress, top patterns, suggested adjustments for next week.</p>
+        <div class="agent-status"><span class="live-dot"></span><span class="live-text">Live</span> · next review Fri 5pm</div>
+      </div>
+    </div>
+
+  </div>
+</main>
+
+<!-- ============================================================
+     INSIGHTS
+============================================================ -->
+<main id="page-insights" class="page">
+  <div class="container" style="max-width: 780px;">
+
+    <div class="section-head" style="margin-bottom: 24px;">
+      <div>
+        <h3 style="font-size: 28px;">Insights</h3>
+        <p class="font-mono" style="font-size: 12px; color: var(--text-muted); margin: 4px 0 0 0;">
+          <span id="insights-total">8</span> total <span id="insights-unread-text" style="color: var(--amber-glow); margin-left: 8px;">· <span id="insights-unread-count">5</span> unread</span>
+        </p>
+      </div>
+      <button class="head-action" id="mark-all-seen-btn" onclick="markAllInsightsSeen(this)">Mark all seen</button>
+    </div>
+
+    <div id="insight-filters" style="display: flex; gap: 6px; margin-bottom: 24px; flex-wrap: wrap;">
+      <button class="chip active" data-filter="all" onclick="filterInsights('all', this)">All <span style="opacity: 0.5; margin-left: 4px;">8</span></button>
+      <button class="chip" data-filter="pattern" onclick="filterInsights('pattern', this)">Patterns <span style="opacity: 0.5; margin-left: 4px;">3</span></button>
+      <button class="chip" data-filter="nudge" onclick="filterInsights('nudge', this)">Nudges <span style="opacity: 0.5; margin-left: 4px;">3</span></button>
+      <button class="chip" data-filter="warning" onclick="filterInsights('warning', this)">Warnings <span style="opacity: 0.5; margin-left: 4px;">1</span></button>
+      <button class="chip" data-filter="milestone" onclick="filterInsights('milestone', this)">Milestones <span style="opacity: 0.5; margin-left: 4px;">1</span></button>
+    </div>
+
+    <div id="insight-empty" style="display: none; text-align: center; padding: 60px 20px; color: var(--text-muted); font-family: 'JetBrains Mono', monospace; font-size: 12px;">
+      No insights of this type yet.
+    </div>
+
+    <!-- Health insight 1: Sleep correlates with focus quality -->
+    <div class="insight pattern unseen">
+      <span class="unread-dot"></span>
+      <div class="icon-wrap">
+        <svg width="14" height="13" viewBox="0 0 24 22" fill="none">
+          <path d="M 20.84 3.61 a 5.5 5.5 0 0 0 -7.78 0 L 12 4.67 l -1.06 -1.06 a 5.5 5.5 0 0 0 -7.78 7.78 l 1.06 1.06 L 12 20.23 l 7.78 -7.78 1.06 -1.06 a 5.5 5.5 0 0 0 0 -7.78 z"
+                stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+        </svg>
+      </div>
+      <div class="header">
+        <span class="type">Pattern · Health</span>
+        <span class="when">30m ago</span>
+      </div>
+      <h4 class="title">You focus 27% better after 7+ hours of sleep.</h4>
+      <p class="body">From 21 nights of Apple Health data: under-7h nights produced an average focus score of <strong>58/100</strong>, while 7+ hour nights averaged <strong>79/100</strong>. The lift is biggest on Work blocks before noon. Last night you logged 6h 12m — today's afternoon may need a buffer.</p>
+
+      <div class="insight-chart">
+        <p class="chart-title">Focus score by sleep · last 21 days</p>
+        <div class="chart-row">
+          <span class="chart-label">&lt; 7h sleep nights</span>
+          <div class="chart-bar"><div class="chart-fill cat-distract" style="width: 58%;"></div></div>
+          <span class="chart-value muted">58 / 100</span>
+        </div>
+        <div class="chart-row">
+          <span class="chart-label">7+ hour nights</span>
+          <div class="chart-bar"><div class="chart-fill cat-focus" style="width: 79%;"></div></div>
+          <span class="chart-value">79 / 100 · +27%</span>
+        </div>
+
+        <p class="chart-title" style="margin-top: 14px;">Last 7 nights · hours slept</p>
+        <div class="time-bars" style="height: 38px;">
+          <div class="tb" style="background: rgba(52,211,153,0.55); height: 75%;" title="Sun · 7.5h"></div>
+          <div class="tb" style="background: rgba(52,211,153,0.55); height: 78%;" title="Mon · 7.8h"></div>
+          <div class="tb" style="background: rgba(248,113,113,0.4); height: 58%;" title="Tue · 5.8h"></div>
+          <div class="tb" style="background: rgba(52,211,153,0.55); height: 80%;" title="Wed · 8.0h"></div>
+          <div class="tb" style="background: rgba(52,211,153,0.55); height: 72%;" title="Thu · 7.2h"></div>
+          <div class="tb" style="background: rgba(248,113,113,0.4); height: 65%;" title="Fri · 6.5h"></div>
+          <div class="tb peak" style="background: rgba(248,113,113,0.7); height: 62%; box-shadow: 0 0 8px rgba(248,113,113,0.4);" title="Last night · 6h 12m"></div>
+        </div>
+        <div class="time-axis">
+          <span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span style="color: var(--distract);">Last night</span>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button class="action-btn primary">→ Set bedtime alarm for 10:30pm tonight</button>
+        <button class="action-btn">Snooze for this week</button>
+      </div>
+    </div>
+
+    <!-- Health insight 2: Morning movement boosts afternoon focus -->
+    <div class="insight nudge unseen">
+      <span class="unread-dot"></span>
+      <div class="icon-wrap">
+        <svg width="14" height="13" viewBox="0 0 24 22" fill="none">
+          <path d="M 20.84 3.61 a 5.5 5.5 0 0 0 -7.78 0 L 12 4.67 l -1.06 -1.06 a 5.5 5.5 0 0 0 -7.78 7.78 l 1.06 1.06 L 12 20.23 l 7.78 -7.78 1.06 -1.06 a 5.5 5.5 0 0 0 0 -7.78 z"
+                stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+        </svg>
+      </div>
+      <div class="header">
+        <span class="type">Nudge · Health</span>
+        <span class="when">2h ago</span>
+      </div>
+      <h4 class="title">Morning movement extends your longest focus block.</h4>
+      <p class="body">Days you logged 3,000+ steps before 10am, your longest uninterrupted focus block averaged <strong>86 min</strong>. On sedentary mornings it dropped to <strong>54 min</strong>. Apple Health shows 612 steps so far today — a 15-min walk now would put you in the high-output bucket.</p>
+
+      <div class="insight-chart">
+        <p class="chart-title">Longest focus block · by morning step count</p>
+        <div class="chart-row">
+          <span class="chart-label">&lt; 3k steps before 10am</span>
+          <div class="chart-bar"><div class="chart-fill cat-amber" style="width: 54%;"></div></div>
+          <span class="chart-value muted">54 min avg</span>
+        </div>
+        <div class="chart-row">
+          <span class="chart-label">3k+ steps before 10am</span>
+          <div class="chart-bar"><div class="chart-fill cat-focus" style="width: 86%;"></div></div>
+          <span class="chart-value">86 min avg · +59%</span>
+        </div>
+
+        <div style="display: flex; justify-content: space-between; align-items: center; padding-top: 10px; margin-top: 10px; border-top: 1px solid var(--bg-border-soft); font-family: 'JetBrains Mono', monospace; font-size: 11px;">
+          <span style="color: var(--text-muted);">Today so far</span>
+          <span style="color: var(--amber-glow);">612 / 3,000 steps</span>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button class="action-btn primary">→ Start a 15-min walk timer</button>
+        <button class="action-btn">Already moved today</button>
+      </div>
+    </div>
+
+    <div class="insight pattern unseen">
+      <span class="unread-dot"></span>
+      <div class="icon-wrap">◇</div>
+      <div class="header">
+        <span class="type">Pattern</span>
+        <span class="when">2h ago</span>
+      </div>
+      <h4 class="title">Twitter drift correlates with stalled goal progress.</h4>
+      <p class="body">Days you spent &gt; 10 min on Twitter, your "Ship pricing model" goal advanced 0.4× as much. The drift is heaviest between 1–3pm — right after lunch, before your second WORK block.</p>
+
+      <div class="insight-chart">
+        <p class="chart-title">Goal progress by Twitter usage · last 14 days</p>
+        <div class="chart-row">
+          <span class="chart-label">Twitter &lt; 10m days</span>
+          <div class="chart-bar"><div class="chart-fill cat-work" style="width: 88%;"></div></div>
+          <span class="chart-value">1.0× progress</span>
+        </div>
+        <div class="chart-row">
+          <span class="chart-label">Twitter &gt; 10m days</span>
+          <div class="chart-bar"><div class="chart-fill cat-distract" style="width: 35%;"></div></div>
+          <span class="chart-value">0.4× progress</span>
+        </div>
+
+        <p class="chart-title" style="margin-top: 14px;">Twitter time by hour · weekly avg</p>
+        <div class="time-bars">
+          <div class="tb lo" title="6am"></div>
+          <div class="tb lo" title="7am"></div>
+          <div class="tb lo" title="8am"></div>
+          <div class="tb lo" title="9am"></div>
+          <div class="tb l1" title="10am"></div>
+          <div class="tb lo" title="11am"></div>
+          <div class="tb l1" title="12pm"></div>
+          <div class="tb peak" title="1pm — peak"></div>
+          <div class="tb peak" title="2pm — peak"></div>
+          <div class="tb l3" title="3pm"></div>
+          <div class="tb l1" title="4pm"></div>
+          <div class="tb lo" title="5pm"></div>
+          <div class="tb lo" title="6pm"></div>
+          <div class="tb l2" title="7pm"></div>
+          <div class="tb l1" title="8pm"></div>
+          <div class="tb lo" title="9pm"></div>
+        </div>
+        <div class="time-axis">
+          <span>6am</span><span>10am</span><span>1–3pm peak</span><span>6pm</span><span>9pm</span>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button class="action-btn primary">→ Auto-block Twitter during WORK blocks</button>
+        <button class="action-btn">Snooze 7 days</button>
+      </div>
+    </div>
+
+    <div class="insight nudge unseen">
+      <span class="unread-dot"></span>
+      <div class="icon-wrap">◐</div>
+      <div class="header">
+        <span class="type">Nudge</span>
+        <span class="when">5h ago</span>
+      </div>
+      <h4 class="title">3.4 hours of screen time without a break.</h4>
+      <p class="body">Camera Presence Agent detected continuous desk presence since 11:08am. You crossed the 90-min quality threshold 1h 54m ago. Past this point, focus quality typically drops 12%.</p>
+
+      <div class="insight-chart">
+        <p class="chart-title">Continuous focus today · 90-min threshold marked</p>
+        <div class="insight-timeline">
+          <div class="track"></div>
+          <div class="filled" style="width: 100%;"></div>
+          <div class="threshold" style="left: 44%;" title="90 min quality threshold"></div>
+          <div class="endpoint start" style="left: 0;"></div>
+          <div class="endpoint" style="left: 100%;"></div>
+          <span class="label" style="left: 0;">11:08am</span>
+          <span class="label threshold-label" style="left: 44%;">90 min</span>
+          <span class="label right" style="left: 100%;">now · 3h 24m</span>
+        </div>
+
+        <div class="chart-row" style="margin-top: 22px; grid-template-columns: 150px 1fr 90px;">
+          <span class="chart-label">Quality threshold</span>
+          <div class="chart-bar"><div class="chart-fill cat-amber" style="width: 44%;"></div></div>
+          <span class="chart-value muted">90 min</span>
+        </div>
+        <div class="chart-row">
+          <span class="chart-label">You today</span>
+          <div class="chart-bar"><div class="chart-fill over" style="width: 100%;"></div></div>
+          <span class="chart-value">3h 24m</span>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button class="action-btn primary">→ Start 10-min break timer</button>
+        <button class="action-btn">Already took one</button>
+      </div>
+    </div>
+
+    <div class="insight warning unseen">
+      <span class="unread-dot"></span>
+      <div class="icon-wrap">⚠</div>
+      <div class="header">
+        <span class="type">Warning</span>
+        <span class="when">yesterday</span>
+      </div>
+      <h4 class="title">Your "social cap" goal is heading over budget.</h4>
+      <p class="body">34 min used out of 30 min weekly cap, with 2 days remaining. Pattern: you check Twitter ~4 min after closing Figma. Likely a context-switch reflex, not a planned break.</p>
+
+      <div class="insight-chart">
+        <p class="chart-title">Social time this week · cap 30 min</p>
+        <div class="chart-row" style="grid-template-columns: 90px 1fr 110px;">
+          <span class="chart-label">Mon</span>
+          <div class="chart-bar"><div class="chart-fill cat-distract" style="width: 18%;"></div></div>
+          <span class="chart-value muted">5m</span>
+        </div>
+        <div class="chart-row" style="grid-template-columns: 90px 1fr 110px;">
+          <span class="chart-label">Tue</span>
+          <div class="chart-bar"><div class="chart-fill cat-distract" style="width: 26%;"></div></div>
+          <span class="chart-value muted">8m</span>
+        </div>
+        <div class="chart-row" style="grid-template-columns: 90px 1fr 110px;">
+          <span class="chart-label">Wed</span>
+          <div class="chart-bar"><div class="chart-fill cat-distract" style="width: 22%;"></div></div>
+          <span class="chart-value muted">7m</span>
+        </div>
+        <div class="chart-row" style="grid-template-columns: 90px 1fr 110px;">
+          <span class="chart-label">Thu</span>
+          <div class="chart-bar"><div class="chart-fill over" style="width: 100%;"></div></div>
+          <span class="chart-value" style="color: var(--distract);">14m · over</span>
+        </div>
+        <div class="chart-row" style="grid-template-columns: 90px 1fr 110px;">
+          <span class="chart-label">Fri (today)</span>
+          <div class="chart-bar"><div class="chart-fill cat-distract" style="width: 0%;"></div></div>
+          <span class="chart-value muted">0m so far</span>
+        </div>
+
+        <div style="display: flex; justify-content: space-between; align-items: center; padding-top: 10px; margin-top: 10px; border-top: 1px solid var(--bg-border-soft); font-family: 'JetBrains Mono', monospace; font-size: 11px;">
+          <span style="color: var(--text-muted);">Total used</span>
+          <span style="color: var(--distract);">34 / 30 min · 113%</span>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button class="action-btn primary">→ Add 60-sec cooldown after Figma close</button>
+        <button class="action-btn">Raise the cap</button>
+      </div>
+    </div>
+
+    <div class="insight pattern">
+      <div class="icon-wrap">◇</div>
+      <div class="header">
+        <span class="type">Pattern</span>
+        <span class="when">3 days ago</span>
+      </div>
+      <h4 class="title">STUDY time pays off WORK time within 24 hours.</h4>
+      <p class="body">Days you logged 30+ min of STUDY (Coursera, Kindle) saw 11% higher WORK output the next day. Strongest effect when study happens before noon.</p>
+
+      <div class="insight-chart">
+        <p class="chart-title">Next-day WORK output · 4-week sample</p>
+        <div class="chart-row">
+          <span class="chart-label">No study before noon</span>
+          <div class="chart-bar"><div class="chart-fill cat-work" style="width: 70%;"></div></div>
+          <span class="chart-value muted">2h 18m avg</span>
+        </div>
+        <div class="chart-row">
+          <span class="chart-label">30+ min STUDY am</span>
+          <div class="chart-bar"><div class="chart-fill cat-focus" style="width: 78%;"></div></div>
+          <span class="chart-value">2h 33m · +11%</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="insight milestone">
+      <div class="icon-wrap">★</div>
+      <div class="header">
+        <span class="type">Milestone</span>
+        <span class="when">today</span>
+      </div>
+      <h4 class="title">28-day reading streak completed.</h4>
+      <p class="body">28 days on, 0 off. Your "Read 30 min daily" goal has crossed from intentional habit into automatic. Want to raise the bar to 45 min, or set a new goal entirely?</p>
+
+      <div class="insight-chart">
+        <p class="chart-title">Last 28 days · all complete</p>
+        <div class="streak-grid-mini">
+          <div class="day-cell"></div><div class="day-cell"></div><div class="day-cell"></div><div class="day-cell"></div>
+          <div class="day-cell"></div><div class="day-cell"></div><div class="day-cell"></div><div class="day-cell"></div>
+          <div class="day-cell"></div><div class="day-cell"></div><div class="day-cell"></div><div class="day-cell"></div>
+          <div class="day-cell"></div><div class="day-cell"></div><div class="day-cell"></div><div class="day-cell"></div>
+          <div class="day-cell"></div><div class="day-cell"></div><div class="day-cell"></div><div class="day-cell"></div>
+          <div class="day-cell"></div><div class="day-cell"></div><div class="day-cell"></div><div class="day-cell"></div>
+          <div class="day-cell"></div><div class="day-cell"></div><div class="day-cell"></div><div class="day-cell"></div>
+        </div>
+        <div class="streak-cap">
+          <span>Apr 4</span>
+          <span style="color: var(--emerald);">28 / 28</span>
+          <span>May 1</span>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button class="action-btn primary">→ Raise to 45 min</button>
+        <button class="action-btn">Set a new goal</button>
+        <button class="action-btn">Keep as-is</button>
+      </div>
+    </div>
+
+    <div class="insight nudge">
+      <div class="icon-wrap">◐</div>
+      <div class="header">
+        <span class="type">Nudge</span>
+        <span class="when">4 days ago</span>
+      </div>
+      <h4 class="title">YouTube gets a pass on tutorial channels.</h4>
+      <p class="body">Smart Categorizer detected 22 min on Figma tutorial videos this week. Want to recategorize "design education" YouTube as STUDY, separate from general YouTube?</p>
+
+      <div class="insight-chart">
+        <p class="chart-title">YouTube time this week · 1h 12m</p>
+        <div class="split-bar">
+          <span class="seg cat-study" style="flex: 22;"></span>
+          <span class="seg cat-distract" style="flex: 50;"></span>
+        </div>
+        <div class="split-legend">
+          <div class="item"><span class="swatch" style="background: var(--study);"></span> Tutorial channels <span class="v">22m</span></div>
+          <div class="item"><span class="swatch" style="background: var(--distract);"></span> General feed <span class="v">50m</span></div>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button class="action-btn primary">→ Yes, split it</button>
+        <button class="action-btn">Keep all YouTube as DISTRACT</button>
+      </div>
+    </div>
+
+  </div>
+</main>
+
+<!-- ============================================================
+     SETTINGS
+============================================================ -->
+<main id="page-settings" class="page">
+  <div class="container" style="max-width: 880px;">
+
+    <div class="section-head" style="margin-bottom: 28px;">
+      <div>
+        <h3 style="font-size: 28px;">Settings</h3>
+        <p class="font-mono" style="font-size: 12px; color: var(--text-muted); margin: 4px 0 0 0;">FocusOS ships with sensible defaults. Tune anything here.</p>
+      </div>
+    </div>
+
+    <!-- Categories — choose what to track and customize colors -->
+    <div class="settings-section">
+      <h3>Categories</h3>
+      <p class="section-desc">Choose which activity categories you want to track and what color each one uses. Changes apply across the whole app — filter chips, donut, activity tags, goals, and insights — instantly.</p>
+
+      <div class="category-table" id="category-table">
+
+        <div class="cat-row" data-cat="study">
+          <div class="cat-info">
+            <span class="cat-swatch" style="background: var(--study);"></span>
+            <span class="cat-name">Study</span>
+          </div>
+          <div class="cat-palette" data-cat="study">
+            <button class="ps" data-color="#60a5fa" style="background:#60a5fa;" title="Blue"></button>
+            <button class="ps" data-color="#22d3ee" style="background:#22d3ee;" title="Cyan"></button>
+            <button class="ps" data-color="#2dd4bf" style="background:#2dd4bf;" title="Teal"></button>
+            <button class="ps" data-color="#34d399" style="background:#34d399;" title="Emerald"></button>
+            <button class="ps" data-color="#a3e635" style="background:#a3e635;" title="Lime"></button>
+            <button class="ps" data-color="#fbbf24" style="background:#fbbf24;" title="Amber"></button>
+            <button class="ps" data-color="#fb923c" style="background:#fb923c;" title="Orange"></button>
+            <button class="ps" data-color="#f87171" style="background:#f87171;" title="Red"></button>
+            <button class="ps" data-color="#ec4899" style="background:#ec4899;" title="Pink"></button>
+            <button class="ps" data-color="#c084fc" style="background:#c084fc;" title="Purple"></button>
+            <button class="ps" data-color="#818cf8" style="background:#818cf8;" title="Indigo"></button>
+            <button class="ps custom" title="Custom color"><span class="custom-dot"></span><input type="color" value="#60a5fa"></button>
+          </div>
+          <div class="switch" onclick="toggleCategoryEnabled('study', this)"></div>
+        </div>
+
+        <div class="cat-row" data-cat="work">
+          <div class="cat-info">
+            <span class="cat-swatch" style="background: var(--work);"></span>
+            <span class="cat-name">Work</span>
+          </div>
+          <div class="cat-palette" data-cat="work">
+            <button class="ps" data-color="#60a5fa" style="background:#60a5fa;" title="Blue"></button>
+            <button class="ps" data-color="#22d3ee" style="background:#22d3ee;" title="Cyan"></button>
+            <button class="ps" data-color="#2dd4bf" style="background:#2dd4bf;" title="Teal"></button>
+            <button class="ps" data-color="#34d399" style="background:#34d399;" title="Emerald"></button>
+            <button class="ps" data-color="#a3e635" style="background:#a3e635;" title="Lime"></button>
+            <button class="ps" data-color="#fbbf24" style="background:#fbbf24;" title="Amber"></button>
+            <button class="ps" data-color="#fb923c" style="background:#fb923c;" title="Orange"></button>
+            <button class="ps" data-color="#f87171" style="background:#f87171;" title="Red"></button>
+            <button class="ps" data-color="#ec4899" style="background:#ec4899;" title="Pink"></button>
+            <button class="ps" data-color="#c084fc" style="background:#c084fc;" title="Purple"></button>
+            <button class="ps" data-color="#818cf8" style="background:#818cf8;" title="Indigo"></button>
+            <button class="ps custom" title="Custom color"><span class="custom-dot"></span><input type="color" value="#22d3ee"></button>
+          </div>
+          <div class="switch" onclick="toggleCategoryEnabled('work', this)"></div>
+        </div>
+
+        <div class="cat-row" data-cat="play">
+          <div class="cat-info">
+            <span class="cat-swatch" style="background: var(--play);"></span>
+            <span class="cat-name">Play</span>
+          </div>
+          <div class="cat-palette" data-cat="play">
+            <button class="ps" data-color="#60a5fa" style="background:#60a5fa;" title="Blue"></button>
+            <button class="ps" data-color="#22d3ee" style="background:#22d3ee;" title="Cyan"></button>
+            <button class="ps" data-color="#2dd4bf" style="background:#2dd4bf;" title="Teal"></button>
+            <button class="ps" data-color="#34d399" style="background:#34d399;" title="Emerald"></button>
+            <button class="ps" data-color="#a3e635" style="background:#a3e635;" title="Lime"></button>
+            <button class="ps" data-color="#fbbf24" style="background:#fbbf24;" title="Amber"></button>
+            <button class="ps" data-color="#fb923c" style="background:#fb923c;" title="Orange"></button>
+            <button class="ps" data-color="#f87171" style="background:#f87171;" title="Red"></button>
+            <button class="ps" data-color="#ec4899" style="background:#ec4899;" title="Pink"></button>
+            <button class="ps" data-color="#c084fc" style="background:#c084fc;" title="Purple"></button>
+            <button class="ps" data-color="#818cf8" style="background:#818cf8;" title="Indigo"></button>
+            <button class="ps custom" title="Custom color"><span class="custom-dot"></span><input type="color" value="#c084fc"></button>
+          </div>
+          <div class="switch" onclick="toggleCategoryEnabled('play', this)"></div>
+        </div>
+
+        <div class="cat-row" data-cat="distract">
+          <div class="cat-info">
+            <span class="cat-swatch" style="background: var(--distract);"></span>
+            <span class="cat-name">Distract</span>
+          </div>
+          <div class="cat-palette" data-cat="distract">
+            <button class="ps" data-color="#60a5fa" style="background:#60a5fa;" title="Blue"></button>
+            <button class="ps" data-color="#22d3ee" style="background:#22d3ee;" title="Cyan"></button>
+            <button class="ps" data-color="#2dd4bf" style="background:#2dd4bf;" title="Teal"></button>
+            <button class="ps" data-color="#34d399" style="background:#34d399;" title="Emerald"></button>
+            <button class="ps" data-color="#a3e635" style="background:#a3e635;" title="Lime"></button>
+            <button class="ps" data-color="#fbbf24" style="background:#fbbf24;" title="Amber"></button>
+            <button class="ps" data-color="#fb923c" style="background:#fb923c;" title="Orange"></button>
+            <button class="ps" data-color="#f87171" style="background:#f87171;" title="Red"></button>
+            <button class="ps" data-color="#ec4899" style="background:#ec4899;" title="Pink"></button>
+            <button class="ps" data-color="#c084fc" style="background:#c084fc;" title="Purple"></button>
+            <button class="ps" data-color="#818cf8" style="background:#818cf8;" title="Indigo"></button>
+            <button class="ps custom" title="Custom color"><span class="custom-dot"></span><input type="color" value="#f87171"></button>
+          </div>
+          <div class="switch" onclick="toggleCategoryEnabled('distract', this)"></div>
+        </div>
+
+        <div class="cat-row" data-cat="neutral">
+          <div class="cat-info">
+            <span class="cat-swatch" style="background: var(--neutral);"></span>
+            <span class="cat-name">Neutral</span>
+          </div>
+          <div class="cat-palette" data-cat="neutral">
+            <button class="ps" data-color="#60a5fa" style="background:#60a5fa;" title="Blue"></button>
+            <button class="ps" data-color="#22d3ee" style="background:#22d3ee;" title="Cyan"></button>
+            <button class="ps" data-color="#2dd4bf" style="background:#2dd4bf;" title="Teal"></button>
+            <button class="ps" data-color="#34d399" style="background:#34d399;" title="Emerald"></button>
+            <button class="ps" data-color="#a3e635" style="background:#a3e635;" title="Lime"></button>
+            <button class="ps" data-color="#fbbf24" style="background:#fbbf24;" title="Amber"></button>
+            <button class="ps" data-color="#fb923c" style="background:#fb923c;" title="Orange"></button>
+            <button class="ps" data-color="#f87171" style="background:#f87171;" title="Red"></button>
+            <button class="ps" data-color="#ec4899" style="background:#ec4899;" title="Pink"></button>
+            <button class="ps" data-color="#c084fc" style="background:#c084fc;" title="Purple"></button>
+            <button class="ps" data-color="#818cf8" style="background:#818cf8;" title="Indigo"></button>
+            <button class="ps custom" title="Custom color"><span class="custom-dot"></span><input type="color" value="#94a3b8"></button>
+          </div>
+          <div class="switch" onclick="toggleCategoryEnabled('neutral', this)"></div>
+        </div>
+
+      </div>
+
+      <button class="btn-reset" style="margin-top: 16px;" onclick="resetCategoriesToDefault()">
+        <span class="icon" aria-hidden="true">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M 23 4v6h-6"/>
+            <path d="M 20.49 15a9 9 0 1 1 -2.12 -9.36L23 10"/>
+          </svg>
+        </span>
+        Reset to defaults
+      </button>
+    </div>
+
+    <!-- Categorization rules -->
+    <div class="settings-section">
+      <h3>Apps &amp; sites</h3>
+      <p class="section-desc">Default categories for each app. The Smart Categorizer follows these rules; your edits override its guesses. Add an app, change a category, or delete a rule.</p>
+
+      <div class="rule-table">
+        <div class="rule-row header">
+          <span></span>
+          <span>App / site</span>
+          <span class="rule-class-col">Type</span>
+          <span>Category</span>
+          <span></span>
+        </div>
+
+        <div class="rule-row">
+          <div class="rule-icon ic-figma">F</div>
+          <div class="rule-name">Figma <span class="domain">figma.com</span></div>
+          <div class="rule-class-col font-mono" style="font-size: 11px; color: var(--text-muted);">Design</div>
+          <select class="rule-select cat-work" onchange="this.className='rule-select cat-'+this.value">
+            <option value="study">Study</option>
+            <option value="work" selected>Work</option>
+            <option value="play">Play</option>
+            <option value="distract">Distract</option>
+            <option value="neutral">Neutral</option>
+          </select>
+          <button class="rule-delete" title="Delete rule">×</button>
+        </div>
+
+        <div class="rule-row">
+          <div class="rule-icon ic-vscode">V</div>
+          <div class="rule-name">VS Code <span class="domain">native app</span></div>
+          <div class="rule-class-col font-mono" style="font-size: 11px; color: var(--text-muted);">Code editor</div>
+          <select class="rule-select cat-work" onchange="this.className='rule-select cat-'+this.value">
+            <option value="study">Study</option>
+            <option value="work" selected>Work</option>
+            <option value="play">Play</option>
+            <option value="distract">Distract</option>
+            <option value="neutral">Neutral</option>
+          </select>
+          <button class="rule-delete" title="Delete rule">×</button>
+        </div>
+
+        <div class="rule-row">
+          <div class="rule-icon ic-claude">C</div>
+          <div class="rule-name">Claude <span class="domain">claude.ai</span></div>
+          <div class="rule-class-col font-mono" style="font-size: 11px; color: var(--text-muted);">AI agent</div>
+          <select class="rule-select cat-work" onchange="this.className='rule-select cat-'+this.value">
+            <option value="study">Study</option>
+            <option value="work" selected>Work</option>
+            <option value="play">Play</option>
+            <option value="distract">Distract</option>
+            <option value="neutral">Neutral</option>
+          </select>
+          <button class="rule-delete" title="Delete rule">×</button>
+        </div>
+
+        <div class="rule-row">
+          <div class="rule-icon ic-coursera">C</div>
+          <div class="rule-name">Coursera <span class="domain">coursera.org</span></div>
+          <div class="rule-class-col font-mono" style="font-size: 11px; color: var(--text-muted);">Learning</div>
+          <select class="rule-select cat-study" onchange="this.className='rule-select cat-'+this.value">
+            <option value="study" selected>Study</option>
+            <option value="work">Work</option>
+            <option value="play">Play</option>
+            <option value="distract">Distract</option>
+            <option value="neutral">Neutral</option>
+          </select>
+          <button class="rule-delete" title="Delete rule">×</button>
+        </div>
+
+        <div class="rule-row">
+          <div class="rule-icon ic-kindle">K</div>
+          <div class="rule-name">Kindle <span class="domain">native app</span></div>
+          <div class="rule-class-col font-mono" style="font-size: 11px; color: var(--text-muted);">Reading</div>
+          <select class="rule-select cat-study" onchange="this.className='rule-select cat-'+this.value">
+            <option value="study" selected>Study</option>
+            <option value="work">Work</option>
+            <option value="play">Play</option>
+            <option value="distract">Distract</option>
+            <option value="neutral">Neutral</option>
+          </select>
+          <button class="rule-delete" title="Delete rule">×</button>
+        </div>
+
+        <div class="rule-row">
+          <div class="rule-icon ic-twitter">𝕏</div>
+          <div class="rule-name">Twitter / X <span class="domain">x.com, twitter.com</span></div>
+          <div class="rule-class-col font-mono" style="font-size: 11px; color: var(--text-muted);">Social</div>
+          <select class="rule-select cat-distract" onchange="this.className='rule-select cat-'+this.value">
+            <option value="study">Study</option>
+            <option value="work">Work</option>
+            <option value="play">Play</option>
+            <option value="distract" selected>Distract</option>
+            <option value="neutral">Neutral</option>
+          </select>
+          <button class="rule-delete" title="Delete rule">×</button>
+        </div>
+
+        <div class="rule-row">
+          <div class="rule-icon ic-youtube">▶</div>
+          <div class="rule-name">YouTube <span class="domain">youtube.com</span></div>
+          <div class="rule-class-col font-mono" style="font-size: 11px; color: var(--text-muted);">Video</div>
+          <select class="rule-select cat-distract" onchange="this.className='rule-select cat-'+this.value">
+            <option value="study">Study</option>
+            <option value="work">Work</option>
+            <option value="play">Play</option>
+            <option value="distract" selected>Distract</option>
+            <option value="neutral">Neutral</option>
+          </select>
+          <button class="rule-delete" title="Delete rule">×</button>
+        </div>
+
+        <div class="rule-row">
+          <div class="rule-icon ic-reddit">R</div>
+          <div class="rule-name">Reddit <span class="domain">reddit.com</span></div>
+          <div class="rule-class-col font-mono" style="font-size: 11px; color: var(--text-muted);">Social</div>
+          <select class="rule-select cat-distract" onchange="this.className='rule-select cat-'+this.value">
+            <option value="study">Study</option>
+            <option value="work">Work</option>
+            <option value="play">Play</option>
+            <option value="distract" selected>Distract</option>
+            <option value="neutral">Neutral</option>
+          </select>
+          <button class="rule-delete" title="Delete rule">×</button>
+        </div>
+
+        <div class="rule-row">
+          <div class="rule-icon ic-steam">▣</div>
+          <div class="rule-name">Steam <span class="domain">native app</span></div>
+          <div class="rule-class-col font-mono" style="font-size: 11px; color: var(--text-muted);">Gaming</div>
+          <select class="rule-select cat-play" onchange="this.className='rule-select cat-'+this.value">
+            <option value="study">Study</option>
+            <option value="work">Work</option>
+            <option value="play" selected>Play</option>
+            <option value="distract">Distract</option>
+            <option value="neutral">Neutral</option>
+          </select>
+          <button class="rule-delete" title="Delete rule">×</button>
+        </div>
+
+        <div class="rule-row">
+          <div class="rule-icon ic-spotify">♪</div>
+          <div class="rule-name">Spotify <span class="domain">native app</span></div>
+          <div class="rule-class-col font-mono" style="font-size: 11px; color: var(--text-muted);">Music</div>
+          <select class="rule-select cat-play" onchange="this.className='rule-select cat-'+this.value">
+            <option value="study">Study</option>
+            <option value="work">Work</option>
+            <option value="play" selected>Play</option>
+            <option value="distract">Distract</option>
+            <option value="neutral">Neutral</option>
+          </select>
+          <button class="rule-delete" title="Delete rule">×</button>
+        </div>
+
+        <div class="rule-row">
+          <div class="rule-icon ic-gmail">G</div>
+          <div class="rule-name">Gmail <span class="domain">mail.google.com</span></div>
+          <div class="rule-class-col font-mono" style="font-size: 11px; color: var(--text-muted);">Email</div>
+          <select class="rule-select cat-neutral" onchange="this.className='rule-select cat-'+this.value">
+            <option value="study">Study</option>
+            <option value="work">Work</option>
+            <option value="play">Play</option>
+            <option value="distract">Distract</option>
+            <option value="neutral" selected>Neutral</option>
+          </select>
+          <button class="rule-delete" title="Delete rule">×</button>
+        </div>
+
+        <div class="rule-row">
+          <div class="rule-icon ic-slack">S</div>
+          <div class="rule-name">Slack <span class="domain">native app</span></div>
+          <div class="rule-class-col font-mono" style="font-size: 11px; color: var(--text-muted);">Messaging</div>
+          <select class="rule-select cat-neutral" onchange="this.className='rule-select cat-'+this.value">
+            <option value="study">Study</option>
+            <option value="work">Work</option>
+            <option value="play">Play</option>
+            <option value="distract">Distract</option>
+            <option value="neutral" selected>Neutral</option>
+          </select>
+          <button class="rule-delete" title="Delete rule">×</button>
+        </div>
+      </div>
+
+      <button class="btn-ghost" style="margin-top: 16px;">+ Add app or site</button>
+      <button class="btn-reset" style="margin-top: 16px; margin-left: 10px;">
+        <span class="icon" aria-hidden="true">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M 23 4v6h-6"/>
+            <path d="M 20.49 15a9 9 0 1 1 -2.12 -9.36L23 10"/>
+          </svg>
+        </span>
+        Reset to defaults
+      </button>
+    </div>
+
+    <!-- Notification preferences -->
+    <div class="settings-section">
+      <h3>Notifications</h3>
+      <p class="section-desc">Control when the Notification Agent reaches out.</p>
+
+      <div class="toggle-row">
+        <div class="lbl-wrap">
+          <p class="lbl-title">Drift reminders</p>
+          <p class="lbl-sub">Surface a nudge when you've been on a Distract category &gt; 10 min during a focus block.</p>
+        </div>
+        <div class="switch" onclick="this.classList.toggle('off')"></div>
+      </div>
+
+      <div class="toggle-row">
+        <div class="lbl-wrap">
+          <p class="lbl-title">Break reminders</p>
+          <p class="lbl-sub">Suggest a break after 90+ min of continuous focus, based on Camera Presence + activity.</p>
+        </div>
+        <div class="switch" onclick="this.classList.toggle('off')"></div>
+      </div>
+
+      <div class="toggle-row">
+        <div class="lbl-wrap">
+          <p class="lbl-title">Goal alerts</p>
+          <p class="lbl-sub">Notify when a goal is on track, slipping, or about to miss its deadline.</p>
+        </div>
+        <div class="switch" onclick="this.classList.toggle('off')"></div>
+      </div>
+
+      <div class="toggle-row">
+        <div class="lbl-wrap">
+          <p class="lbl-title">Daily brief (8:00 AM)</p>
+          <p class="lbl-sub">Morning summary of yesterday's focus, today's goal status, and one suggested protect-window.</p>
+        </div>
+        <div class="switch" onclick="this.classList.toggle('off')"></div>
+      </div>
+
+      <div class="toggle-row">
+        <div class="lbl-wrap">
+          <p class="lbl-title">Quiet hours</p>
+          <p class="lbl-sub">No notifications between 9pm – 7am or during calendar meetings.</p>
+        </div>
+        <div class="switch" onclick="this.classList.toggle('off')"></div>
+      </div>
+    </div>
+
+    <!-- Privacy -->
+    <div class="settings-section">
+      <h3>Privacy</h3>
+      <p class="section-desc">FocusOS stores activity locally first. Sync is opt-in.</p>
+
+      <div class="toggle-row">
+        <div class="lbl-wrap">
+          <p class="lbl-title">Camera presence</p>
+          <p class="lbl-sub">Frames analyzed locally for desk presence and posture. No recording, no faces stored. Revocable any time.</p>
+        </div>
+        <div class="switch" onclick="this.classList.toggle('off')"></div>
+      </div>
+
+      <div class="toggle-row">
+        <div class="lbl-wrap">
+          <p class="lbl-title">Cloud sync</p>
+          <p class="lbl-sub">Sync activity across your devices. End-to-end encrypted.</p>
+        </div>
+        <div class="switch off" onclick="this.classList.toggle('off')"></div>
+      </div>
+
+      <div class="toggle-row">
+        <div class="lbl-wrap">
+          <p class="lbl-title">Anonymous usage analytics</p>
+          <p class="lbl-sub">Help us improve FocusOS. No activity content shared, only aggregate counts.</p>
+        </div>
+        <div class="switch off" onclick="this.classList.toggle('off')"></div>
+      </div>
+    </div>
+
+  </div>
+</main>
+
+<!-- New Goal modal -->
+<div class="modal-backdrop hidden" id="goal-modal" role="dialog" aria-labelledby="goal-modal-title" aria-modal="true">
+  <div class="modal" onclick="event.stopPropagation()">
+    <div class="modal-head">
+      <div>
+        <h2 class="modal-title" id="goal-modal-title">New goal</h2>
+        <p class="modal-sub">Goal Analyst Agent will track progress automatically.</p>
+      </div>
+      <button class="modal-close" onclick="closeNewGoalModal()" aria-label="Close">×</button>
+    </div>
+
+    <form onsubmit="saveNewGoal(event)">
+
+      <div class="field">
+        <label class="field-label" for="goal-title-input">Goal <span class="req">*</span></label>
+        <input class="field-input" id="goal-title-input" type="text" placeholder="e.g. Ship pricing model v2" required />
+      </div>
+
+      <div class="field">
+        <label class="field-label" for="goal-why-input">Why it matters</label>
+        <textarea class="field-textarea" id="goal-why-input" placeholder="Optional. Helps the agent surface relevant nudges."></textarea>
+      </div>
+
+      <div class="field-row">
+        <div class="field">
+          <label class="field-label" for="goal-type-select">Type</label>
+          <select class="field-select" id="goal-type-select">
+            <option value="short" selected>Short-term · this week</option>
+            <option value="long">Long-term · this quarter</option>
+            <option value="ongoing">Ongoing habit</option>
+          </select>
+        </div>
+        <div class="field">
+          <label class="field-label" for="goal-deadline-input">Deadline</label>
+          <input class="field-input" id="goal-deadline-input" type="date" />
+        </div>
+      </div>
+
+      <div class="field">
+        <label class="field-label">Track via category <span class="req">*</span></label>
+        <div class="cat-picker" id="cat-picker">
+          <button type="button" class="cat-pill cat-study" onclick="this.classList.toggle('selected')"><span class="swatch" style="background: var(--study);"></span> Study</button>
+          <button type="button" class="cat-pill cat-work selected" onclick="this.classList.toggle('selected')"><span class="swatch" style="background: var(--work);"></span> Work</button>
+          <button type="button" class="cat-pill cat-play" onclick="this.classList.toggle('selected')"><span class="swatch" style="background: var(--play);"></span> Play</button>
+          <button type="button" class="cat-pill cat-distract" onclick="this.classList.toggle('selected')"><span class="swatch" style="background: var(--distract);"></span> Distract (cap)</button>
+        </div>
+        <p class="field-help">Pick which kind of activity counts toward this goal. "Distract (cap)" sets a max instead of a target.</p>
+      </div>
+
+      <div class="field-row">
+        <div class="field">
+          <label class="field-label" for="goal-target-input">Target</label>
+          <input class="field-input" id="goal-target-input" type="text" placeholder="e.g. 8 hours, 5 sessions" />
+        </div>
+        <div class="field">
+          <label class="field-label" for="goal-cadence-select">Cadence</label>
+          <select class="field-select" id="goal-cadence-select">
+            <option value="total">Total by deadline</option>
+            <option value="daily">Per day</option>
+            <option value="weekly" selected>Per week</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="field">
+        <label class="field-label" for="goal-apps-input">Specific apps or sites <span style="color: var(--text-faint); margin-left: 6px; text-transform: none; letter-spacing: 0;">optional</span></label>
+        <input class="field-input" id="goal-apps-input" type="text" placeholder="e.g. Figma, Notion, Claude" />
+        <p class="field-help">Limit which apps in the chosen category count. Leave blank to count all.</p>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" class="btn-ghost" onclick="closeNewGoalModal()">Cancel</button>
+        <button type="submit" class="btn-primary">Create goal</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- =========================================================
+     Chat panel — opens above the wave when wave is clicked.
+========================================================= -->
+<div class="chat-panel hidden" id="chat-panel" role="dialog" aria-label="Chat with FocusOS">
+  <div class="chat-header">
+    <div class="chat-title">
+      <div class="chat-avatar" aria-hidden="true">
+        <svg width="16" height="13" viewBox="0 0 32 24" fill="none">
+          <path d="M 1 5 Q 5 1, 9 5 T 17 5 T 25 5 T 31 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/>
+          <path d="M 1 12 Q 5 8, 9 12 T 17 12 T 25 12 T 31 12" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none" opacity="0.7"/>
+          <path d="M 1 19 Q 5 15, 9 19 T 17 19 T 25 19 T 31 19" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none" opacity="0.4"/>
+        </svg>
+      </div>
+      <div>
+        <p class="chat-name">FocusOS</p>
+        <p class="chat-substatus"><span class="dot"></span> Online · here to help</p>
+      </div>
+    </div>
+    <button class="chat-close" onclick="closeChatPanel()" aria-label="Close chat">×</button>
+  </div>
+
+  <div class="chat-messages" id="chat-messages">
+    <div class="msg msg-bot">
+      <p>Hi XQi — I'm tracking your focus quietly in the background. Ask me anything about today, your goals, or your patterns.</p>
+    </div>
+  </div>
+
+  <div class="chat-suggestions">
+    <button class="chat-suggestion" onclick="sendSuggestion(this)">How am I doing today?</button>
+    <button class="chat-suggestion" onclick="sendSuggestion(this)">Best time for deep work?</button>
+    <button class="chat-suggestion" onclick="sendSuggestion(this)">Set a new goal</button>
+  </div>
+
+  <div class="chat-input-row">
+    <input type="text" class="chat-input" id="chat-input" placeholder="Ask FocusOS anything…" onkeydown="handleChatKey(event)"/>
+    <button class="chat-send" onclick="sendChatMessage()" aria-label="Send">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M5 12 L19 12"/>
+        <path d="M13 6 L19 12 L13 18"/>
+      </svg>
+    </button>
+  </div>
+</div>
+
+<!-- =========================================================
+     User account modal — opens when the user-block is clicked.
+========================================================= -->
+<div class="modal-backdrop hidden" id="user-modal" role="dialog" aria-labelledby="user-modal-title" aria-modal="true">
+  <div class="modal" onclick="event.stopPropagation()">
+    <div class="modal-head">
+      <div>
+        <h2 class="modal-title" id="user-modal-title">Account</h2>
+        <p class="modal-sub">Your profile and preferences.</p>
+      </div>
+      <button class="modal-close" onclick="closeUserModal()" aria-label="Close">×</button>
+    </div>
+
+    <div class="user-summary">
+      <div class="user-avatar-big" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="9" r="3.5"/>
+          <path d="M 5 20 C 5 16.5, 8 14.5, 12 14.5 C 16 14.5, 19 16.5, 19 20"/>
+        </svg>
+      </div>
+      <div style="flex: 1; min-width: 0;">
+        <p class="user-name-big">XQi</p>
+        <p class="user-meta">Member since April 2026 · Pro plan</p>
+      </div>
+    </div>
+
+    <div class="field">
+      <label class="field-label" for="user-display-name">Display name</label>
+      <input class="field-input" id="user-display-name" type="text" value="XQi"/>
+    </div>
+
+    <div class="field-row">
+      <div class="field">
+        <label class="field-label" for="user-tz">Timezone</label>
+        <select class="field-select" id="user-tz">
+          <option>Pacific Time · UTC-8</option>
+          <option>Mountain Time · UTC-7</option>
+          <option>Central Time · UTC-6</option>
+          <option>Eastern Time · UTC-5</option>
+          <option>UK · UTC+0</option>
+          <option>Central Europe · UTC+1</option>
+          <option>China · UTC+8</option>
+          <option>Japan · UTC+9</option>
+        </select>
+      </div>
+      <div class="field">
+        <label class="field-label" for="user-week">Week starts on</label>
+        <select class="field-select" id="user-week">
+          <option>Monday</option>
+          <option>Sunday</option>
+        </select>
+      </div>
+    </div>
+
+    <p class="field-label" style="margin-top: 22px;">Quick preferences</p>
+
+    <div class="toggle-row">
+      <div class="lbl-wrap">
+        <p class="lbl-title">Reduce motion</p>
+        <p class="lbl-sub">Less animation across the app — wave, pings, and transitions become subtle.</p>
+      </div>
+      <div class="switch off" onclick="this.classList.toggle('off')"></div>
+    </div>
+
+    <div class="toggle-row">
+      <div class="lbl-wrap">
+        <p class="lbl-title">Compact mode</p>
+        <p class="lbl-sub">Tighter spacing — more content per screen.</p>
+      </div>
+      <div class="switch off" onclick="this.classList.toggle('off')"></div>
+    </div>
+
+    <div class="toggle-row">
+      <div class="lbl-wrap">
+        <p class="lbl-title">Hide companion when focused</p>
+        <p class="lbl-sub">Wave fades out automatically during 90+ min deep work blocks.</p>
+      </div>
+      <div class="switch off" onclick="this.classList.toggle('off')"></div>
+    </div>
+
+    <div class="modal-actions" style="justify-content: space-between;">
+      <button class="btn-ghost" onclick="closeUserModal(); alert('Sign out (demo)');" style="color: var(--red); border-color: rgba(248,113,113,0.28);">Sign out</button>
+      <div style="display: flex; gap: 10px;">
+        <button class="btn-ghost" onclick="closeUserModal()">Cancel</button>
+        <button class="btn-primary" onclick="closeUserModal()">Save changes</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- =========================================================
+     Wave companion — persistent figure, bottom-right corner.
+     This is the "desktop presence" that listens, watches, and speaks.
+========================================================= -->
+<div class="wave-companion" id="wave-companion" onclick="pingCompanion()" title="FocusOS companion">
+  <svg class="wave-svg" viewBox="0 0 280 200" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+    <defs>
+      <radialGradient id="wvc-halo">
+        <stop class="wv-stop-halo-in"  offset="0%"/>
+        <stop class="wv-stop-halo-out" offset="100%"/>
+      </radialGradient>
+      <radialGradient id="wvc-dot">
+        <stop class="wv-stop-dot-inner" offset="0%"/>
+        <stop class="wv-stop-dot-mid"   offset="60%"/>
+        <stop class="wv-stop-dot-fade"  offset="100%"/>
+      </radialGradient>
+
+      <!-- Stationary edge-fade mask with smooth ease-in/out -->
+      <linearGradient id="wvc-edge-grad" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0%"   stop-color="white" stop-opacity="0"/>
+        <stop offset="4%"   stop-color="white" stop-opacity="0.02"/>
+        <stop offset="9%"   stop-color="white" stop-opacity="0.13"/>
+        <stop offset="14%"  stop-color="white" stop-opacity="0.40"/>
+        <stop offset="19%"  stop-color="white" stop-opacity="0.74"/>
+        <stop offset="24%"  stop-color="white" stop-opacity="0.94"/>
+        <stop offset="28%"  stop-color="white" stop-opacity="1"/>
+        <stop offset="72%"  stop-color="white" stop-opacity="1"/>
+        <stop offset="76%"  stop-color="white" stop-opacity="0.94"/>
+        <stop offset="81%"  stop-color="white" stop-opacity="0.74"/>
+        <stop offset="86%"  stop-color="white" stop-opacity="0.40"/>
+        <stop offset="91%"  stop-color="white" stop-opacity="0.13"/>
+        <stop offset="96%"  stop-color="white" stop-opacity="0.02"/>
+        <stop offset="100%" stop-color="white" stop-opacity="0"/>
+      </linearGradient>
+      <mask id="wvc-edge-mask" maskUnits="userSpaceOnUse" x="0" y="0" width="280" height="200">
+        <rect x="0" y="0" width="280" height="200" fill="url(#wvc-edge-grad)"/>
+      </mask>
+    </defs>
+
+    <!-- Halo (no mask) -->
+    <ellipse cx="140" cy="100" rx="140" ry="50" fill="url(#wvc-halo)"/>
+
+    <!-- All scrolling wave content lives inside the edge-fade mask -->
+    <g mask="url(#wvc-edge-mask)">
+      <line class="wv-ref-line" x1="0" y1="100" x2="280" y2="100" stroke-width="0.5" stroke-dasharray="2 5"/>
+
+      <path class="wv-path-primary"
+            d="M -280 100 Q -245 70, -210 100 T -140 100 T -70 100 T 0 100 T 70 100 T 140 100 T 210 100 T 280 100 T 350 100 T 420 100 T 490 100 T 560 100"
+            fill="none" stroke-width="2.5" stroke-linecap="round">
+        <animateTransform attributeName="transform" type="translate" from="0 0" to="-140 0" dur="5s" repeatCount="indefinite"/>
+      </path>
+
+      <path class="wv-path-secondary"
+            d="M -280 100 Q -260 88, -240 100 T -200 100 T -160 100 T -120 100 T -80 100 T -40 100 T 0 100 T 40 100 T 80 100 T 120 100 T 160 100 T 200 100 T 240 100 T 280 100 T 320 100 T 360 100 T 400 100 T 440 100 T 480 100 T 520 100 T 560 100"
+            fill="none" stroke-width="1.2" stroke-linecap="round">
+        <animateTransform attributeName="transform" type="translate" from="0 0" to="-80 0" dur="3.5s" repeatCount="indefinite"/>
+      </path>
+    </g>
+
+    <!-- Center traveling pulse (always visible, outside mask) -->
+    <circle cx="140" cy="100" r="14" fill="url(#wvc-dot)">
+      <animate attributeName="r" values="14;18;14" dur="2.4s" repeatCount="indefinite"/>
+    </circle>
+    <circle class="wv-center-dot" cx="140" cy="100" r="4">
+      <animate attributeName="cy" values="100;94;100;106;100" dur="5s" repeatCount="indefinite"/>
+    </circle>
+  </svg>
+
+  <div class="wave-text">
+    <span class="wave-label">FocusOS</span>
+    <span class="wave-status" id="wave-status">Listening</span>
+  </div>
+</div>
+
+<!-- Reminder toast -->
+<div class="toast hidden" id="reminder-toast">
+  <div class="toast-head">
+    <div class="toast-icon">◐</div>
+    <div class="toast-label">Drift detected</div>
+    <button class="toast-close" onclick="dismissToast()">×</button>
+  </div>
+  <h4 class="toast-title">You've been on Twitter for 12 minutes.</h4>
+  <p class="toast-body">Your goal: under 30 min on social this week. You're at 22 min. Switching back to "Ship pricing model"?</p>
+  <div class="toast-actions">
+    <button class="toast-btn" onclick="dismissToast()">Snooze 5 min</button>
+    <button class="toast-btn primary" onclick="dismissToast()">Back to Figma</button>
+  </div>
+</div>
+
+<footer>
+  FocusOS · passive focus intelligence · prototype build
+</footer>
+
+<script>
+  // Page navigation
+  function show(name) {
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('nav.top a').forEach(a => a.classList.remove('active'));
+    document.getElementById('nav-settings').classList.remove('active');
+    document.getElementById('page-' + name).classList.add('active');
+    const navEl = document.getElementById('nav-' + name);
+    if (navEl) navEl.classList.add('active');
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }
+
+  // Live clock
+  function updateClock() {
+    const now = new Date();
+    const days = ['SUNDAY','MONDAY','TUESDAY','WEDNESDAY','THURSDAY','FRIDAY','SATURDAY'];
+    const months = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+    const hh = String(now.getHours()).padStart(2,'0');
+    const mm = String(now.getMinutes()).padStart(2,'0');
+    const txt = `${days[now.getDay()]} · ${months[now.getMonth()]} ${now.getDate()} · ${hh}:${mm}`;
+    const el = document.getElementById('hero-clock');
+    if (el) el.textContent = txt;
+  }
+  updateClock();
+  setInterval(updateClock, 30000);
+
+  // "Now elapsed" counter
+  let elapsed = 17;
+  setInterval(() => {
+    elapsed++;
+    const el = document.getElementById('now-elapsed');
+    if (el) el.textContent = elapsed + ' min';
+  }, 60000);
+
+  // Timeline filter
+  const TALLIES = {
+    all: '5h 21m total',
+    study: '1h 12m study time',
+    work: '2h 44m work time',
+    play: '36m play time',
+    distract: '47m distracted',
+    neutral: '12m neutral'
+  };
+  function filterTimeline(filter, btn) {
+    document.querySelectorAll('.filter-bar .chip').forEach(c => c.classList.remove('active'));
+    btn.classList.add('active');
+    document.querySelectorAll('.activity-item').forEach(item => {
+      const cat = item.dataset.cat;
+      item.classList.toggle('hidden', filter !== 'all' && cat !== filter);
+    });
+    const tally = document.getElementById('filter-tally');
+    if (tally) tally.textContent = TALLIES[filter] || '';
+  }
+
+  // Reminder toast — show after 4s on first load.
+  // When the toast appears, also put the wave companion into 'alerting' mode.
+  setTimeout(() => {
+    const toast = document.getElementById('reminder-toast');
+    if (toast) toast.classList.remove('hidden');
+    const wave = document.getElementById('wave-companion');
+    const status = document.getElementById('wave-status');
+    if (wave) wave.classList.add('alerting');
+    if (status) status.textContent = 'Drift detected';
+  }, 4000);
+
+  function dismissToast() {
+    document.getElementById('reminder-toast').classList.add('hidden');
+    const wave = document.getElementById('wave-companion');
+    const status = document.getElementById('wave-status');
+    if (wave) wave.classList.remove('alerting');
+    // Restore the wave status to whatever it should be now
+    if (status) {
+      if (wave && wave.classList.contains('paused')) {
+        status.textContent = 'Paused';
+      } else {
+        status.textContent = WAVE_MODES[currentWaveMode].label;
+      }
+    }
+  }
+
+  // ============================================================
+  //  Wave companion mode handling
+  //  Default = work (matches "Now tracking: Figma · WORK" demo state).
+  //  Clicking the wave cycles modes for demo: work → study → play → ...
+  //  In v1 the mode would auto-sync to the current activity category.
+  // ============================================================
+  const WAVE_MODES = [
+    { id: 'work',  label: 'Work mode'  },
+    { id: 'study', label: 'Study mode' },
+    { id: 'play',  label: 'Play mode'  }
+  ];
+  let currentWaveMode = 0;
+
+  function setWaveMode(idx) {
+    const wave = document.getElementById('wave-companion');
+    const status = document.getElementById('wave-status');
+    const pill = document.getElementById('tracking-pill');
+    if (!wave) return;
+    const mode = WAVE_MODES[idx].id;
+
+    // Apply mode class to both the wave AND the tracking pill so colors match
+    wave.classList.remove('mode-work', 'mode-study', 'mode-play');
+    wave.classList.add('mode-' + mode);
+    if (pill) {
+      pill.classList.remove('mode-work', 'mode-study', 'mode-play');
+      pill.classList.add('mode-' + mode);
+    }
+    currentWaveMode = idx;
+
+    if (status && !wave.classList.contains('paused') && !wave.classList.contains('alerting')) {
+      status.textContent = WAVE_MODES[idx].label;
+    }
+    const pillMode = document.getElementById('pill-mode');
+    if (pillMode) {
+      pillMode.textContent = WAVE_MODES[idx].label.replace(' mode', '');
+    }
+  }
+
+  function setWavePaused(paused) {
+    const wave = document.getElementById('wave-companion');
+    const status = document.getElementById('wave-status');
+    const svg = wave ? wave.querySelector('.wave-svg') : null;
+    if (!wave) return;
+
+    if (paused) {
+      wave.classList.add('paused');
+      // Freeze all SMIL animations inside the SVG
+      if (svg && svg.pauseAnimations) {
+        try { svg.pauseAnimations(); } catch (e) {}
+      }
+      if (status) status.textContent = 'Paused';
+    } else {
+      wave.classList.remove('paused');
+      if (svg && svg.unpauseAnimations) {
+        try { svg.unpauseAnimations(); } catch (e) {}
+      }
+      // Restore the mode label (unless an alert is active)
+      if (status && !wave.classList.contains('alerting')) {
+        status.textContent = WAVE_MODES[currentWaveMode].label;
+      }
+    }
+  }
+
+  // Wave click now opens the chat panel (mode cycling moved to the Tracking pill)
+  function pingCompanion() {
+    openChatPanel();
+  }
+
+  // Tracking pill click — cycle through wave modes (work → study → play → ...)
+  // Disabled when tracking is paused.
+  function cycleWaveMode() {
+    const wave = document.getElementById('wave-companion');
+    if (!wave || wave.classList.contains('paused')) return;
+    const next = (currentWaveMode + 1) % WAVE_MODES.length;
+    setWaveMode(next);
+  }
+
+  // ============================================================
+  //  Chat panel — conversation with the FocusOS companion
+  // ============================================================
+  function openChatPanel() {
+    const panel = document.getElementById('chat-panel');
+    if (!panel) return;
+    panel.classList.remove('hidden');
+    setTimeout(() => {
+      const inp = document.getElementById('chat-input');
+      if (inp) inp.focus();
+    }, 60);
+  }
+  function closeChatPanel() {
+    document.getElementById('chat-panel').classList.add('hidden');
+  }
+
+  function appendMessage(text, who) {
+    const messages = document.getElementById('chat-messages');
+    if (!messages) return null;
+    const div = document.createElement('div');
+    div.className = 'msg msg-' + who;
+    const p = document.createElement('p');
+    p.textContent = text;
+    div.appendChild(p);
+    messages.appendChild(div);
+    messages.scrollTop = messages.scrollHeight;
+    return div;
+  }
+
+  function appendTypingIndicator() {
+    const messages = document.getElementById('chat-messages');
+    if (!messages) return null;
+    const div = document.createElement('div');
+    div.className = 'msg msg-bot typing';
+    div.innerHTML = '<span class="typing-dots"><span></span><span></span><span></span></span>';
+    messages.appendChild(div);
+    messages.scrollTop = messages.scrollHeight;
+    return div;
+  }
+
+  // Conversation history — sent with every API call so Claude has full context
+  const chatHistory = [];
+
+  // Local fallback used when /api/chat isn't available (e.g. file:// preview)
+  const CANNED_FALLBACK = {
+    'how am i doing today?': "You're at 73% focus, 2h 44m on Work. Strong morning — afternoon's lagging. Want a 25-min break?",
+    'best time for deep work?': "Your deep-work scores are 23% higher between 9–11am. I'd protect that window tomorrow.",
+    'set a new goal': "Sure — what's the goal? Or click the + New Goal button on the Goals page.",
+    'default': "(Local preview — the real Claude API is not connected here. Deploy to Vercel with your ANTHROPIC_API_KEY to enable.)"
+  };
+  function cannedReply(text) {
+    return CANNED_FALLBACK[text.toLowerCase().trim()] || CANNED_FALLBACK.default;
+  }
+
+  async function callClaudeAPI(userMessage) {
+    chatHistory.push({ role: 'user', content: userMessage });
+    const res = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messages: chatHistory })
+    });
+    if (!res.ok) {
+      let detail = '';
+      try { detail = (await res.json()).error || ''; } catch (e) {}
+      throw new Error('API ' + res.status + (detail ? ' — ' + detail : ''));
+    }
+    const data = await res.json();
+    const reply = data.content || '(empty response)';
+    chatHistory.push({ role: 'assistant', content: reply });
+    return reply;
+  }
+
+  async function processChat(userText) {
+    appendMessage(userText, 'user');
+    const typing = appendTypingIndicator();
+
+    // If we're loaded over file:// (local double-click), skip the API call
+    // because fetch('/api/chat') would resolve to nothing useful.
+    const isLocalFile = location.protocol === 'file:';
+    if (isLocalFile) {
+      setTimeout(() => {
+        if (typing) typing.remove();
+        appendMessage(cannedReply(userText), 'bot');
+      }, 600);
+      return;
+    }
+
+    try {
+      const reply = await callClaudeAPI(userText);
+      if (typing) typing.remove();
+      appendMessage(reply, 'bot');
+    } catch (err) {
+      if (typing) typing.remove();
+      appendMessage(
+        "I'm having trouble reaching Claude right now. " +
+        "If you're previewing locally, this is expected — once deployed to Vercel with " +
+        "your ANTHROPIC_API_KEY set, it'll connect for real. (" + err.message + ")",
+        'bot'
+      );
+    }
+  }
+
+  function sendChatMessage() {
+    const input = document.getElementById('chat-input');
+    const text = input ? input.value.trim() : '';
+    if (!text) return;
+    input.value = '';
+    processChat(text);
+  }
+  function handleChatKey(e) {
+    if (e.key === 'Enter') { e.preventDefault(); sendChatMessage(); }
+  }
+  function sendSuggestion(btn) {
+    processChat(btn.textContent);
+  }
+
+  // ============================================================
+  //  User account modal
+  // ============================================================
+  function openUserModal() {
+    document.getElementById('user-modal').classList.remove('hidden');
+  }
+  function closeUserModal() {
+    document.getElementById('user-modal').classList.add('hidden');
+  }
+
+  // Initialize wave to work mode on load (matches demo state)
+  setWaveMode(0);
+
+  // ============================================================
+  //  Category color & enable editor (Settings → Categories)
+  // ============================================================
+  const CATEGORY_DEFAULTS = {
+    study:    '#60a5fa',
+    work:     '#22d3ee',
+    play:     '#c084fc',
+    distract: '#f87171',
+    neutral:  '#94a3b8'
+  };
+
+  function hexToRgba(hex, alpha) {
+    const h = hex.replace('#', '');
+    const r = parseInt(h.slice(0, 2), 16);
+    const g = parseInt(h.slice(2, 4), 16);
+    const b = parseInt(h.slice(4, 6), 16);
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  }
+
+  function setCategoryColor(cat, hex) {
+    // Update the CSS custom properties — propagates everywhere in the app
+    document.documentElement.style.setProperty(`--${cat}`, hex);
+    document.documentElement.style.setProperty(`--${cat}-veil`, hexToRgba(hex, 0.08));
+
+    // Update the swatch on the corresponding category row
+    const row = document.querySelector(`.cat-row[data-cat="${cat}"]`);
+    if (row) {
+      const swatch = row.querySelector('.cat-swatch');
+      if (swatch) swatch.style.background = hex;
+      // Mark selected palette swatch
+      row.querySelectorAll('.ps').forEach(p => {
+        const c = p.dataset.color;
+        p.classList.toggle('selected', c && c.toLowerCase() === hex.toLowerCase());
+      });
+      // Sync the custom color input value too
+      const customInput = row.querySelector('.ps.custom input[type="color"]');
+      if (customInput) customInput.value = hex;
+    }
+  }
+
+  function toggleCategoryEnabled(cat, switchEl) {
+    const isOff = switchEl.classList.toggle('off');
+    const row = switchEl.closest('.cat-row');
+    if (row) row.classList.toggle('cat-disabled', isOff);
+
+    // Hide / show the filter chip on the Today page
+    document.querySelectorAll(`.filter-bar .chip.f-${cat}`).forEach(chip => {
+      chip.style.display = isOff ? 'none' : '';
+      // If the currently-active filter was just disabled, switch back to "All"
+      if (isOff && chip.classList.contains('active')) {
+        const allBtn = document.querySelector('.filter-bar .chip[data-filter="all"]');
+        if (allBtn) filterTimeline('all', allBtn);
+      }
+    });
+
+    // Apply to ALL elements on the Today page that represent this category:
+    //   activity timeline items, donut arcs, day-summary segments,
+    //   focus-by-category stripe segments and legend rows.
+    document.querySelectorAll(`#page-today [data-cat="${cat}"]`).forEach(el => {
+      el.classList.toggle('cat-off', isOff);
+    });
+  }
+
+  function resetCategoriesToDefault() {
+    Object.keys(CATEGORY_DEFAULTS).forEach(cat => {
+      setCategoryColor(cat, CATEGORY_DEFAULTS[cat]);
+    });
+    // Re-enable all categories
+    document.querySelectorAll('.cat-row .switch.off').forEach(s => {
+      const row = s.closest('.cat-row');
+      const cat = row && row.dataset.cat;
+      if (cat) toggleCategoryEnabled(cat, s);
+    });
+  }
+
+  // Wire up palette swatches (delegated)
+  document.querySelectorAll('.cat-palette').forEach(palette => {
+    const cat = palette.dataset.cat;
+    // Preset swatches
+    palette.querySelectorAll('.ps:not(.custom)').forEach(ps => {
+      ps.addEventListener('click', e => {
+        e.preventDefault();
+        setCategoryColor(cat, ps.dataset.color);
+      });
+    });
+    // Custom color picker
+    const customInput = palette.querySelector('.ps.custom input[type="color"]');
+    if (customInput) {
+      customInput.addEventListener('input', e => {
+        setCategoryColor(cat, e.target.value);
+      });
+    }
+  });
+
+  // On load, highlight the currently-active swatch in each row
+  Object.keys(CATEGORY_DEFAULTS).forEach(cat => {
+    const current = getComputedStyle(document.documentElement)
+      .getPropertyValue(`--${cat}`).trim();
+    const row = document.querySelector(`.cat-row[data-cat="${cat}"]`);
+    if (row && current) {
+      row.querySelectorAll('.ps:not(.custom)').forEach(p => {
+        if (p.dataset.color.toLowerCase() === current.toLowerCase()) {
+          p.classList.add('selected');
+        }
+      });
+    }
+  });
+
+  // Agent toggle behavior — flip .disabled class on the parent agent-card
+  // and update the live status text/dot to match.
+  document.querySelectorAll('.agent-card .toggle').forEach(toggle => {
+    toggle.addEventListener('click', e => {
+      const card = toggle.closest('.agent-card');
+      if (!card) return;
+      const goingOff = !card.classList.contains('disabled');
+      card.classList.toggle('disabled');
+
+      // Update the status line text
+      const liveText = card.querySelector('.agent-status .live-text');
+      if (liveText) liveText.textContent = goingOff ? 'Off' : 'Live';
+    });
+  });
+
+  // Mark all insights as seen
+  function markAllInsightsSeen(btn) {
+    const unseenCards = document.querySelectorAll('#page-insights .insight.unseen');
+    unseenCards.forEach(card => card.classList.remove('unseen'));
+
+    const countEl = document.getElementById('insights-unread-count');
+    const unreadText = document.getElementById('insights-unread-text');
+    if (countEl) countEl.textContent = '0';
+    if (unreadText) unreadText.style.display = 'none';
+
+    if (btn) {
+      btn.textContent = 'All seen ✓';
+      btn.style.color = 'var(--emerald)';
+      btn.disabled = true;
+      btn.style.cursor = 'default';
+    }
+  }
+
+  // Toggle tracking pause state — also freezes & grays the wave companion
+  function toggleTracking() {
+    const pill = document.getElementById('tracking-pill');
+    const text = pill.querySelector('.pill-text');
+    const pauseIco = pill.querySelector('.ico-pause');
+    const playIco = pill.querySelector('.ico-play');
+    const btn = document.getElementById('pause-btn');
+
+    const isPaused = pill.classList.toggle('paused');
+    if (isPaused) {
+      text.textContent = 'Paused';
+      pauseIco.style.display = 'none';
+      playIco.style.display = '';
+      btn.title = 'Resume tracking';
+      btn.setAttribute('aria-label', 'Resume tracking');
+    } else {
+      text.textContent = 'Tracking';
+      pauseIco.style.display = '';
+      playIco.style.display = 'none';
+      btn.title = 'Pause tracking';
+      btn.setAttribute('aria-label', 'Pause tracking');
+    }
+
+    // Wave companion follows the tracking state
+    setWavePaused(isPaused);
+  }
+
+  // Insights filter
+  function filterInsights(type, btn) {
+    document.querySelectorAll('#insight-filters .chip').forEach(c => c.classList.remove('active'));
+    btn.classList.add('active');
+    let visibleCount = 0;
+    document.querySelectorAll('#page-insights .insight').forEach(card => {
+      const matches = type === 'all' || card.classList.contains(type);
+      card.style.display = matches ? '' : 'none';
+      if (matches) visibleCount++;
+    });
+    const empty = document.getElementById('insight-empty');
+    if (empty) empty.style.display = visibleCount === 0 ? 'block' : 'none';
+  }
+
+  // New Goal modal
+  function openNewGoalModal() {
+    document.getElementById('goal-modal').classList.remove('hidden');
+    setTimeout(() => {
+      const titleField = document.getElementById('goal-title-input');
+      if (titleField) titleField.focus();
+    }, 50);
+  }
+  function closeNewGoalModal() {
+    document.getElementById('goal-modal').classList.add('hidden');
+  }
+  function saveNewGoal(e) {
+    e.preventDefault();
+    closeNewGoalModal();
+    // Demo only — in v1 this saves to backend
+    const titleEl = document.getElementById('goal-title-input');
+    const title = titleEl ? titleEl.value : '';
+    alert('Goal created' + (title ? ': "' + title + '"' : '') + '\n\n(Demo only — in v1 this saves to your account and the Goal Analyst Agent starts tracking.)');
+  }
+  // Close modals on backdrop click
+  document.addEventListener('click', e => {
+    ['goal-modal', 'user-modal'].forEach(id => {
+      const m = document.getElementById(id);
+      if (m && e.target === m) m.classList.add('hidden');
+    });
+  });
+  // Close modals / chat on Escape
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    ['goal-modal', 'user-modal'].forEach(id => {
+      const m = document.getElementById(id);
+      if (m && !m.classList.contains('hidden')) m.classList.add('hidden');
+    });
+    const chat = document.getElementById('chat-panel');
+    if (chat && !chat.classList.contains('hidden')) chat.classList.add('hidden');
+  });
+</script>
+
+</body>
+</html>
